@@ -3,21 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>VertCut — длинное видео в вертикальные клипы</title>
-<meta name="description" content="VertCut — локальная нарезка длинных видео в вертикальные клипы с умным кропом, караоке-субтитрами, внешним дубляжом и пресетами для стримов. Без облака и подписок.">
-<meta property="og:title" content="VertCut — длинное видео в вертикальные клипы">
-<meta property="og:description" content="Сам находит моменты, кадрирует по лицу, накладывает караоке-субтитры. Подключает внешний русский дубляж. Всё локально.">
+<title>VertCut — стримы, фильмы, YouTube и аниме в вертикальные клипы и RedGIFs</title>
+<meta name="description" content="VertCut — локальный конвейер клипов: стримы и реакции с разметкой вебки, фильмы с дубляжом и автообрезкой полос, аниме в WebM/GIF для RedGIFs, караоке-субтитры и ИИ-отбор моментов.">
+<meta property="og:title" content="VertCut — локальный конвейер клипов для Shorts, Reels, TikTok и RedGIFs">
+<meta property="og:description" content="Стримы и реакции, фильмы с дубляжом, аниме в WebM/GIF, YouTube Heatmap, ИИ-отбор моментов и караоке-субтитры. Работает локально на Windows и macOS.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://sulinetz.github.io/vertcut/">
 <meta property="og:image" content="https://sulinetz.github.io/vertcut/screenshots/vertcut-results.png">
 <meta property="og:site_name" content="VertCut">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%238b5cf6'/%3E%3Cpath d='M18 5 9 18h6l-1 9 9-13h-6l1-9z' fill='white'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%232563eb'/%3E%3Cpath d='M18 5 9 18h6l-1 9 9-13h-6l1-9z' fill='white'/%3E%3C/svg%3E">
 <style>
 :root{
-  --bg:#07060c; --panel:rgba(255,255,255,.045); --line:rgba(255,255,255,.09);
-  --text:#f5f3ff; --muted:#a9a3bd; --violet:#8b5cf6; --pink:#ff4d9d;
-  --grad:linear-gradient(120deg,#8b5cf6,#c084fc 45%,#ff4d9d);
+  --bg:#070910; --panel:rgba(255,255,255,.045); --line:rgba(255,255,255,.09);
+  --text:#f3f6ff; --muted:#9ea8c4; --blue:#3b82f6; --cyan:#22d3ee; --violet:#8b5cf6;
+  --grad:linear-gradient(120deg,#3b82f6 0%,#22d3ee 52%,#8b5cf6 100%);
   --ease:cubic-bezier(.2,.8,.2,1);
 }
 *{box-sizing:border-box}
@@ -25,113 +25,112 @@ html{scroll-behavior:smooth}
 body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 -apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,sans-serif;overflow-x:hidden}
 a{color:inherit;text-decoration:none}
 .bg{position:fixed;inset:0;z-index:-2;background:
-  radial-gradient(900px 500px at 12% -5%,rgba(139,92,246,.28),transparent 60%),
-  radial-gradient(800px 500px at 95% 30%,rgba(255,77,157,.16),transparent 60%),
-  radial-gradient(700px 500px at 45% 110%,rgba(59,130,246,.12),transparent 60%),
-  #07060c}
-.bg:after{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);background-size:64px 64px;mask-image:radial-gradient(ellipse at 50% 20%,#000 0%,transparent 72%)}
+  radial-gradient(950px 520px at 10% -5%,rgba(59,130,246,.24),transparent 62%),
+  radial-gradient(820px 500px at 94% 28%,rgba(34,211,238,.14),transparent 60%),
+  radial-gradient(760px 520px at 50% 110%,rgba(139,92,246,.14),transparent 62%),
+  #070910}
+.bg:after{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.03) 1px,transparent 1px);background-size:64px 64px;mask-image:radial-gradient(ellipse at 50% 20%,#000 0%,transparent 72%)}
 .wrap{max-width:1180px;margin:0 auto;padding:0 28px}
-nav{position:sticky;top:0;z-index:20;backdrop-filter:blur(22px);background:rgba(7,6,12,.72);border-bottom:1px solid rgba(255,255,255,.06)}
+nav{position:sticky;top:0;z-index:20;backdrop-filter:blur(22px);background:rgba(7,9,16,.76);border-bottom:1px solid rgba(255,255,255,.07)}
 .nav-in{height:70px;display:flex;align-items:center;gap:26px}
 .brand{display:flex;align-items:center;gap:11px;font-weight:750;font-size:19px;letter-spacing:-.02em}
-.mark{width:34px;height:34px;border-radius:10px;background:var(--grad);display:grid;place-items:center;box-shadow:0 8px 24px rgba(139,92,246,.45)}
+.mark{width:34px;height:34px;border-radius:10px;background:var(--grad);display:grid;place-items:center;box-shadow:0 8px 24px rgba(59,130,246,.4)}
 .mark svg{width:19px;height:19px}
-.links{display:flex;gap:22px;margin-left:14px;font-size:14px;color:#cfc9e2}
+.links{display:flex;gap:22px;margin-left:14px;font-size:14px;color:#c7d0e8}
 .links a:hover{color:#fff}
 .nav-cta{margin-left:auto;display:flex;gap:10px;align-items:center}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;height:44px;padding:0 20px;border-radius:12px;font-weight:650;font-size:14.5px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:#fff;transition:transform .2s var(--ease),background .2s,border-color .2s;white-space:nowrap}
-.btn:hover{transform:translateY(-1px);background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.18)}
-.btn.primary{background:var(--grad);border:0;box-shadow:0 12px 30px rgba(139,92,246,.35)}
-.btn.primary:hover{box-shadow:0 16px 40px rgba(255,77,157,.3)}
+.btn:hover{transform:translateY(-1px);background:rgba(255,255,255,.11);border-color:rgba(255,255,255,.2)}
+.btn.primary{background:linear-gradient(120deg,#2563eb,#22d3ee);border:0;box-shadow:0 12px 30px rgba(37,99,235,.35)}
+.btn.primary:hover{box-shadow:0 16px 40px rgba(34,211,238,.28)}
 .btn.ghost{background:transparent}
-.hero{padding:76px 0 64px;display:grid;grid-template-columns:1.08fr .92fr;gap:50px;align-items:center}
-.eyebrow{display:inline-flex;align-items:center;gap:9px;font-size:12.5px;letter-spacing:.12em;text-transform:uppercase;color:#cbbcff;background:rgba(139,92,246,.12);border:1px solid rgba(139,92,246,.28);padding:8px 13px;border-radius:100px}
-.eyebrow i{width:7px;height:7px;border-radius:50%;background:#5ef2a0;box-shadow:0 0 12px #5ef2a0}
-h1{font-size:clamp(38px,4.7vw,64px);line-height:1.03;letter-spacing:-.045em;margin:22px 0 20px;font-weight:800}
+.hero{padding:72px 0 56px;display:grid;grid-template-columns:1.1fr .9fr;gap:48px;align-items:center}
+.eyebrow{display:inline-flex;align-items:center;gap:9px;font-size:12.5px;letter-spacing:.1em;text-transform:uppercase;color:#bae6fd;background:rgba(59,130,246,.14);border:1px solid rgba(56,189,248,.28);padding:8px 13px;border-radius:100px}
+.eyebrow i{width:7px;height:7px;border-radius:50%;background:#4ade80;box-shadow:0 0 12px #4ade80}
+h1{font-size:clamp(36px,4.5vw,60px);line-height:1.04;letter-spacing:-.042em;margin:20px 0 18px;font-weight:800}
 .grad{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
-.lead{color:#bdb6d1;font-size:18px;max-width:530px;margin:0 0 30px}
+.lead{color:#bac3dc;font-size:17.5px;max-width:560px;margin:0 0 28px}
 .hero-actions{display:flex;gap:12px;flex-wrap:wrap}
-.hero-note{display:flex;gap:18px;margin-top:22px;color:#8f88a6;font-size:13px;flex-wrap:wrap}
+.hero-note{display:flex;gap:18px;margin-top:22px;color:#8e99b8;font-size:13px;flex-wrap:wrap}
 .hero-note span{display:flex;align-items:center;gap:7px}
-.hero-note svg{width:15px;height:15px;color:#5ef2a0}
+.hero-note svg{width:15px;height:15px;color:#4ade80}
 .phone-wrap{position:relative;display:flex;justify-content:center}
-.phone-wrap:before{content:"";position:absolute;width:min(420px,100%);height:420px;border-radius:50%;background:radial-gradient(circle,rgba(255,77,157,.28),transparent 65%);filter:blur(30px);top:70px}
-.phone{position:relative;width:310px;border-radius:46px;background:#100e17;border:1px solid rgba(255,255,255,.14);padding:11px;box-shadow:0 40px 90px rgba(0,0,0,.65),0 0 0 1px rgba(255,255,255,.04) inset;transform:rotate(2deg)}
-.phone img{display:block;width:100%;border-radius:36px}
-.phone .notch{position:absolute;left:50%;top:20px;transform:translateX(-50%);width:92px;height:22px;border-radius:12px;background:#0a0810;z-index:2}
-.float{position:absolute;background:rgba(18,15,27,.86);border:1px solid rgba(255,255,255,.13);border-radius:14px;padding:10px 14px;font-size:12.5px;font-weight:650;backdrop-filter:blur(14px);box-shadow:0 16px 40px rgba(0,0,0,.5);display:flex;align-items:center;gap:8px}
-.float.a{top:66px;right:0}
-.float.b{bottom:58px;left:-6px}
-.float i{width:8px;height:8px;border-radius:50%;background:#5ef2a0;box-shadow:0 0 10px #5ef2a0}
-section{padding:74px 0}
-.kicker{color:#a995ff;font-size:12.5px;letter-spacing:.14em;text-transform:uppercase;font-weight:700}
-h2{font-size:clamp(30px,3.6vw,44px);line-height:1.08;letter-spacing:-.03em;margin:12px 0 14px;font-weight:780}
-.sub{color:var(--muted);max-width:640px;margin:0;font-size:16.5px}
-.platforms{display:flex;gap:10px;flex-wrap:wrap;margin-top:34px}
-.plat{font-size:13px;color:#cfc9e2;border:1px solid var(--line);background:rgba(255,255,255,.04);padding:9px 14px;border-radius:10px}
-.features{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:36px}
-.card{position:relative;background:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.022));border:1px solid var(--line);border-radius:20px;padding:26px;overflow:hidden;transition:transform .25s var(--ease),border-color .25s}
-.card:hover{transform:translateY(-3px);border-color:rgba(255,255,255,.18)}
-.card:before{content:"";position:absolute;inset:0;background:radial-gradient(320px 160px at 10% 0%,rgba(139,92,246,.18),transparent 70%);opacity:0;transition:opacity .25s}
-.card:hover:before{opacity:1}
-.ico{width:44px;height:44px;border-radius:13px;display:grid;place-items:center;background:rgba(139,92,246,.14);border:1px solid rgba(139,92,246,.28);margin-bottom:16px}
-.ico svg{width:22px;height:22px;color:#c4b5fd}
-.card h3{margin:0 0 8px;font-size:17px;letter-spacing:-.01em}
-.card p{margin:0;color:#a49dbb;font-size:14px;line-height:1.55}
-.card code,.step code{padding:1px 6px;border-radius:5px;background:rgba(255,255,255,.07);color:#d8d2ee;font-size:12.5px}
+.phone-wrap:before{content:"";position:absolute;width:min(420px,100%);height:420px;border-radius:50%;background:radial-gradient(circle,rgba(34,211,238,.24),transparent 65%);filter:blur(32px);top:70px}
+.phone{position:relative;width:305px;border-radius:44px;background:#0e121e;border:1px solid rgba(255,255,255,.15);padding:11px;box-shadow:0 40px 90px rgba(0,0,0,.65),0 0 0 1px rgba(255,255,255,.04) inset;transform:rotate(1.5deg)}
+.phone img{display:block;width:100%;border-radius:34px}
+.phone .notch{position:absolute;left:50%;top:20px;transform:translateX(-50%);width:88px;height:20px;border-radius:12px;background:#070910;z-index:2}
+.float{position:absolute;background:rgba(15,19,32,.9);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:10px 14px;font-size:12.5px;font-weight:650;backdrop-filter:blur(14px);box-shadow:0 16px 40px rgba(0,0,0,.5);display:flex;align-items:center;gap:8px}
+.float.a{top:62px;right:-6px}
+.float.b{bottom:54px;left:-10px}
+.float i{width:8px;height:8px;border-radius:50%;background:#4ade80;box-shadow:0 0 10px #4ade80}
+section{padding:72px 0}
+.kicker{color:#38bdf8;font-size:12.5px;letter-spacing:.14em;text-transform:uppercase;font-weight:700}
+h2{font-size:clamp(28px,3.4vw,42px);line-height:1.1;letter-spacing:-.03em;margin:12px 0 14px;font-weight:780}
+.sub{color:var(--muted);max-width:660px;margin:0;font-size:16.5px}
+.platforms{display:flex;gap:10px;flex-wrap:wrap;margin-top:26px}
+.plat{font-size:13px;color:#cfd7ec;border:1px solid var(--line);background:rgba(255,255,255,.04);padding:8px 13px;border-radius:10px}
+.profiles-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:30px}
+.pcard{border:1px solid var(--line);border-radius:18px;padding:22px;background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.02));display:flex;flex-direction:column;gap:8px}
+.pcard .badge{display:inline-flex;align-self:flex-start;font-size:11.5px;font-weight:700;padding:4px 9px;border-radius:999px;background:rgba(34,211,238,.13);color:#67e8f9;border:1px solid rgba(34,211,238,.28)}
+.pcard h3{margin:4px 0 2px;font-size:16.5px}
+.pcard p{margin:0;color:var(--muted);font-size:13.5px;line-height:1.5}
+.features{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:34px}
+.card{position:relative;background:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.022));border:1px solid var(--line);border-radius:20px;padding:24px;overflow:hidden;transition:transform .25s var(--ease),border-color .25s}
+.card:hover{transform:translateY(-3px);border-color:rgba(56,189,248,.3)}
+.ico{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:rgba(59,130,246,.14);border:1px solid rgba(59,130,246,.28);margin-bottom:14px}
+.ico svg{width:21px;height:21px;color:#7dd3fc}
+.card h3{margin:0 0 8px;font-size:16.5px;letter-spacing:-.01em}
+.card p{margin:0;color:#9ea8c4;font-size:14px;line-height:1.55}
+.card code,.step code,.pcard code{padding:1px 6px;border-radius:5px;background:rgba(255,255,255,.08);color:#dce4f8;font-size:12.5px}
 .shots{display:grid;gap:18px;margin-top:34px;align-items:start}
-.shots.two{grid-template-columns:1.05fr .95fr}
 .shots.feature{grid-template-columns:1fr 1fr}
+.shots.full{grid-template-columns:1fr}
 .stack{display:grid;gap:18px}
-.shot{border:1px solid var(--line);border-radius:20px;overflow:hidden;background:rgba(255,255,255,.03);box-shadow:0 24px 60px rgba(0,0,0,.35)}
+.shot{border:1px solid var(--line);border-radius:20px;overflow:hidden;background:rgba(255,255,255,.03);box-shadow:0 24px 60px rgba(0,0,0,.38)}
 .shot img{display:block;width:100%}
-.shot .cap{display:flex;justify-content:space-between;gap:10px;padding:14px 18px;color:#b9b2cf;font-size:12.5px;border-top:1px solid rgba(255,255,255,.06)}
-.shot .cap b{color:#fff;font-weight:600}
-.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:36px;counter-reset:s}
+.shot .cap{display:flex;justify-content:space-between;gap:10px;padding:14px 18px;color:#b8c2dc;font-size:13px;border-top:1px solid rgba(255,255,255,.06);flex-wrap:wrap}
+.shot .cap b{color:#fff;font-weight:650}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:34px;counter-reset:s}
 .step{position:relative;padding:24px 20px 20px;border-radius:18px;border:1px solid var(--line);background:rgba(255,255,255,.035)}
-.step:before{counter-increment:s;content:counter(s,decimal-leading-zero);font-family:ui-monospace,Menlo,monospace;font-size:12px;color:#a995ff;letter-spacing:.12em}
+.step:before{counter-increment:s;content:counter(s,decimal-leading-zero);font-family:ui-monospace,Menlo,monospace;font-size:12px;color:#38bdf8;letter-spacing:.12em}
 .step h4{margin:12px 0 6px;font-size:15.5px}
-.step p{margin:0;color:#a49dbb;font-size:13.5px}
+.step p{margin:0;color:#9ea8c4;font-size:13.5px}
 .dl{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:34px}
-.dlcard{border:1px solid var(--line);border-radius:22px;padding:28px;background:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.02));display:flex;flex-direction:column;gap:10px}
-.dlcard .os{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#a995ff;font-weight:700}
+.dlcard{border:1px solid var(--line);border-radius:22px;padding:26px;background:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.02));display:flex;flex-direction:column;gap:10px}
+.dlcard .os{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#38bdf8;font-weight:700}
 .dlcard h3{margin:0;font-size:21px;letter-spacing:-.02em}
-.dlcard p{margin:0;color:#a49dbb;font-size:14px}
-.code{margin:12px 0 0;padding:13px 15px;border-radius:11px;border:1px solid rgba(255,255,255,.09);background:rgba(0,0,0,.42);font:12.5px/1.6 ui-monospace,"Cascadia Code",Menlo,monospace;color:#d8d2ee;overflow-x:auto;white-space:pre-wrap;word-break:break-word}
-.dlcard .meta{margin-top:auto;padding-top:16px;display:flex;align-items:center;justify-content:space-between;gap:10px;color:#8f88a6;font-size:12.5px}
-.note{margin-top:18px;padding:14px 18px;border-radius:14px;border:1px solid rgba(139,92,246,.25);background:rgba(139,92,246,.08);color:#c9c2e2;font-size:13.5px}
+.dlcard p{margin:0;color:#9ea8c4;font-size:14px}
+.code{margin:10px 0 0;padding:13px 15px;border-radius:11px;border:1px solid rgba(255,255,255,.09);background:rgba(0,0,0,.45);font:12.5px/1.6 ui-monospace,"Cascadia Code",Menlo,monospace;color:#dce4f8;overflow-x:auto;white-space:pre-wrap;word-break:break-word}
+.dlcard .meta{margin-top:auto;padding-top:16px;display:flex;align-items:center;justify-content:space-between;gap:10px;color:#8e99b8;font-size:12.5px}
+.note{margin-top:18px;padding:14px 18px;border-radius:14px;border:1px solid rgba(56,189,248,.25);background:rgba(59,130,246,.08);color:#c7d4ef;font-size:13.5px}
 .faq{margin-top:34px;display:grid;gap:10px}
 details{border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.03);padding:0 18px}
 summary{cursor:pointer;padding:16px 0;font-weight:600;font-size:15px;list-style:none;display:flex;justify-content:space-between;gap:12px}
 summary::-webkit-details-marker{display:none}
-summary:after{content:"+";color:#a995ff;font-size:19px;line-height:1}
+summary:after{content:"+";color:#38bdf8;font-size:19px;line-height:1}
 details[open] summary:after{content:"–"}
-details p{color:#a49dbb;font-size:14px;margin:0 0 16px}
-details code,.note code{background:rgba(255,255,255,.07);padding:1px 6px;border-radius:5px;font-size:12.5px}
-footer{border-top:1px solid rgba(255,255,255,.07);padding:38px 0 50px;color:#8f88a6;font-size:13px}
+details p{color:#9ea8c4;font-size:14px;margin:0 0 16px}
+details code,.note code{background:rgba(255,255,255,.08);padding:1px 6px;border-radius:5px;font-size:12.5px}
+footer{border-top:1px solid rgba(255,255,255,.07);padding:38px 0 50px;color:#8e99b8;font-size:13px}
 .foot{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;align-items:center}
-.foot a{color:#cfc9e2}
+.foot a{color:#cfd7ec}
 .foot a:hover{color:#fff}
-@media (max-width:960px){
-  .hero{grid-template-columns:1fr;padding-top:48px;gap:36px}
+@media (max-width:980px){
+  .hero{grid-template-columns:1fr;padding-top:46px;gap:36px}
   .phone-wrap{order:-1}
-  .phone{width:270px}
+  .phone{width:265px}
+  .profiles-grid{grid-template-columns:1fr 1fr}
   .features{grid-template-columns:1fr 1fr}
   .steps{grid-template-columns:1fr 1fr}
-  .shots.two,.shots.feature,.dl{grid-template-columns:1fr}
+  .shots.feature,.dl{grid-template-columns:1fr}
   .links{display:none}
 }
 @media (max-width:620px){
   .wrap{padding:0 18px}
-  .hero{padding:36px 0 30px}
-  h1{font-size:40px}
-  .lead{font-size:16px}
-  .features{grid-template-columns:1fr}
-  .steps{grid-template-columns:1fr}
+  .hero{padding:36px 0 28px}
+  .profiles-grid,.features,.steps{grid-template-columns:1fr}
   section{padding:52px 0}
   .nav-cta .btn.ghost{display:none}
-  .float.a{right:0}
-  .float.b{left:0}
 }
 </style>
 </head>
@@ -145,8 +144,9 @@ footer{border-top:1px solid rgba(255,255,255,.07);padding:38px 0 50px;color:#8f8
       VertCut
     </a>
     <div class="links">
+      <a href="#scenarios">Сценарии</a>
       <a href="#features">Возможности</a>
-      <a href="#shots">Скриншоты</a>
+      <a href="#shots">Интерфейс</a>
       <a href="#how">Как работает</a>
       <a href="#install">Установка</a>
     </div>
@@ -160,49 +160,80 @@ footer{border-top:1px solid rgba(255,255,255,.07);padding:38px 0 50px;color:#8f8
 <main id="top">
   <div class="wrap hero">
     <div>
-      <span class="eyebrow"><i></i> локально · без облака · без подписок</span>
-      <h1>Длинное видео —<br><span class="grad">в вирусные клипы</span></h1>
-      <p class="lead">Подкасты, интервью, стримы и аниме — в готовые вертикальные Shorts, Reels и TikTok. Сам находит моменты, кадрирует по лицу, накладывает караоке-субтитры и подключает внешний дубляж.</p>
+      <span class="eyebrow"><i></i> локально · CUDA / NVENC · без подписок</span>
+      <h1>Длинные видео —<br><span class="grad">в клипы и RedGIFs</span></h1>
+      <p class="lead">Стримы, реакции на фильмы, подкасты, YouTube и аниме — в готовые Shorts, Reels, TikTok, WebM и GIF. Автопоиск моментов с речью и без, ручная разметка вебки, караоке-субтитры, баннеры и внешний дубляж.</p>
       <div class="hero-actions">
         <a class="btn primary" href="#install">Установить</a>
         <a class="btn" href="https://github.com/sulinetz/vertcut">Открыть на GitHub</a>
       </div>
       <div class="hero-note">
-        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m5 12 5 5L20 7"/></svg> Windows 10/11 и macOS</span>
-        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m5 12 5 5L20 7"/></svg> видео не уходит в облако</span>
-        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m5 12 5 5L20 7"/></svg> свой звук и дубляж</span>
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m5 12 5 5L20 7"/></svg> Стримы · Фильмы · Аниме</span>
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m5 12 5 5L20 7"/></svg> MP4 · WebM петля · GIF</span>
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m5 12 5 5L20 7"/></svg> Приватно на вашем ПК</span>
       </div>
     </div>
     <div class="phone-wrap">
       <div class="phone"><span class="notch"></span><img src="screenshots/subtitles-karaoke.png" alt="Караоке-субтитры VertCut"></div>
-      <div class="float a"><i></i> 9:16 · готово</div>
-      <div class="float b">🎙 дубляж подключён</div>
+      <div class="float a"><i></i> 9:16 · WebM · GIF</div>
+      <div class="float b">🎯 Вебка + фильм мышкой</div>
     </div>
   </div>
 
   <div class="wrap">
     <div class="platforms">
-      <span class="plat">YouTube</span><span class="plat">Twitch</span><span class="plat">Kick</span>
-      <span class="plat">TikTok</span><span class="plat">Instagram</span><span class="plat">VK</span>
-      <span class="plat">X</span><span class="plat">mp4 / m3u8</span><span class="plat">локальные файлы</span>
-      <span class="plat">MKV + AC3</span>
+      <span class="plat">YouTube (+ Heatmap)</span><span class="plat">Twitch / Kick</span>
+      <span class="plat">TikTok / Reels</span><span class="plat">RedGIFs (WebM/GIF)</span>
+      <span class="plat">MKV + AC3 дубляж</span><span class="plat">Пакет до 20 ссылок</span>
+      <span class="plat">Прямой эфир</span>
     </div>
   </div>
 
+  <section id="scenarios">
+    <div class="wrap">
+      <div class="kicker">Профили в 1 клик</div>
+      <h2>Под любую задачу — свой пресет</h2>
+      <p class="sub">На главном экране выбирается готовый профиль или сохраняются свои пресеты для повторяющихся каналов и нарезок.</p>
+      <div class="profiles-grid">
+        <div class="pcard">
+          <span class="badge">Стримы и реакции</span>
+          <h3>Стрим / Реакция</h3>
+          <p>Автопоиск или ручная разметка вебки и окна фильма/игры мышкой. Лицо выносится полосой сверху или снизу без обрезки контента.</p>
+        </div>
+        <div class="pcard">
+          <span class="badge">Кино и сериалы</span>
+          <h3>Фильм / Сериал</h3>
+          <p>Автообрезка чёрных полос (<code>cropdetect</code>), размытый фон или 9:16 кроп, внешний дубляж <code>.ac3</code>/<code>.mka</code> и вшитые субтитры.</p>
+        </div>
+        <div class="pcard">
+          <span class="badge">Без речи и текста</span>
+          <h3>Аниме → RedGIFs</h3>
+          <p>Поиск экшен-сцен по движению в кадре и пикам звука, короткие нарезки <code>5–15 с</code>, скачивание в бесшовную петлю <code>WebM</code>/<code>GIF</code> без звука.</p>
+        </div>
+        <div class="pcard">
+          <span class="badge">Подкасты и ролики</span>
+          <h3>YouTube с субтитрами</h3>
+          <p>Учёт графика пересмотров YouTube Heatmap, караоке-субтитры, хук сверху и опциональный отбор моментов через нейросеть.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section id="features">
     <div class="wrap">
-      <div class="kicker">Зачем это нужно</div>
-      <h2>Не «ещё один редактор»,<br>а конвейер клипов</h2>
-      <p class="sub">Вставили ссылку или файл — получили пачку вертикальных роликов с хуком, субтитрами и умным кадром. Всё на вашем компьютере.</p>
+      <div class="kicker">Что внутри</div>
+      <h2>Всё от поиска моментов до рекламы и отсмотра</h2>
+      <p class="sub">Никаких облачных ограничений: видео, субтитры и рендер остаются на вашем компьютере, а при желании подключается ИИ со своим ключом.</p>
       <div class="features">
-        <div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a9 9 0 1 0 9 9"/><path d="M12 7v5l3 3"/></svg></div><h3>Находит моменты сам</h3><p>Речь, паузы, громкость, эмоции и цифры. Пересекающиеся фрагменты отбрасываются, слабые не попадают в пачку.</p></div>
-        <div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16M15 4v16"/></svg></div><h3>Умный кроп 9:16</h3><p>Следит за лицом и не режет говорящего. Если лица нет — аккуратный размытый фон вместо чёрных полос.</p></div>
-        <div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h10M4 18h7"/></svg></div><h3>Караоке-субтитры</h3><p>Подсветка слов, спокойный темп, 24 шрифта и загрузка своих TTF/OTF. Цвет, размер и позиция — в редакторе.</p></div>
-        <div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V6l10-2v12"/><circle cx="6" cy="18" r="3"/><circle cx="16" cy="16" r="3"/></svg></div><h3>Дубляж и дорожки</h3><p>Подключите русский <code>.ac3</code> или контейнер с дорожкой: звук заменится, сдвиг поправит синхрон, Whisper распознает именно дубляж.</p></div>
-        <div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h10M7 13h6"/></svg></div><h3>Свои субтитры</h3><p>Приложите SRT/ASS/VTT или используйте вшитую текстовую дорожку. Готовый текст важнее распознавания речи.</p></div>
-        <div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 17V7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10"/><path d="m8 21 4-4 4 4"/></svg></div><h3>Пакет клипов</h3><p>Один запуск — пачка на неделю публикаций. Каждый клип можно поправить и перерендерить отдельно.</p></div>
-        <div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v18M5 8l7-5 7 5M5 16l7 5 7-5"/></svg></div><h3>Прямой эфир — на лету</h3><p>Клипы появляются, пока стрим ещё идёт. Готовый клип можно перерендерить из записи, даже если исходника нет.</p></div>
-        <div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div><h3>Приватно по умолчанию</h3><p>Whisper, ffmpeg и OpenCV работают локально. Нет аккаунтов, API-ключей и облачных загрузок.</p></div>
+        <div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></div><h3>Экшен-режим и Heatmap</h3><p>Находит яркие сцены по движению в кадре и громкости даже без речи (Whisper можно не гонять) и усиливает пики по YouTube Heatmap.</p></div>
+        <div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5h5v5h-5z"/></svg></div><h3>ИИ-отбор и живые теги</h3><p>Локальный скоринг по умолчанию или OpenRouter, Polza.ai, DeepSeek и Gemini со своими ключами. Живые настроения и основной <code>#тег</code> под клипом (включая NSFW).</p></div>
+        <div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></div><h3>Кроп, полосы и ручной ROI</h3><p>Умный кроп 9:16 по лицу, автосрез чёрных полос у фильмов/аниме, сплит-скрин (СДВГ 40–85%) и ручная рамка вебки/экрана мышкой.</p></div>
+        <div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h10M4 18h7"/></svg></div><h3>Караоке и редактор слов</h3><p>24+ шрифтов, свои TTF/OTF, подсветка слов, защита от выхода длинных слов за край, экспорт <code>ASS</code>/<code>SRT</code> и правка распознанного текста прямо в редакторе.</p></div>
+        <div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/></svg></div><h3>Реклама, GIF и хромакей</h3><p>Библиотека баннеров и футажей: наложение поверх или нижняя врезка, удаление зелёного/чёрного фона, настройка расписания и пауза клипа на таймлайне.</p></div>
+        <div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V6l10-2v12"/><circle cx="6" cy="18" r="3"/><circle cx="16" cy="16" r="3"/></svg></div><h3>Дубляж и дорожки звука</h3><p>Подключение внешнего дубляжа <code>.ac3</code>/<code>.mka</code>/<code>.mkv</code>, выбор дорожки внутри контейнера, ручной сдвиг и автоматический расчёт субтитров именно под озвучку.</p></div>
+        <div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h10"/></svg></div><h3>Пакеты, пресеты и отсмотр</h3><p>Очередь до 20 ссылок, мультивыбор файлов, свои сохранённые пресеты, массовый перерендер/удаление и быстрый отсмотр клипов клавишами (<code>←/→</code>, <code>Пробел</code>, <code>E</code>, <code>Del</code>).</p></div>
+        <div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v18M5 8l7-5 7 5M5 16l7 5 7-5"/></svg></div><h3>Прямой эфир и RedGIFs</h3><p>Нарезка Twitch/YouTube стримов на лету, а также моментальный экспорт любого клипа в бесшовный цикл <code>WebM</code> без звука или <code>GIF</code>.</p></div>
+        <div class="card"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M2 12h4M18 12h4"/></svg></div><h3>CUDA / NVENC и датчики</h3><p>Аппаратное декодирование и энкодер NVENC с откатом на CPU, живой монитор CPU / GPU / ENC, перенос папки проектов на другой диск и светлая/тёмная темы.</p></div>
       </div>
     </div>
   </section>
@@ -210,14 +241,14 @@ footer{border-top:1px solid rgba(255,255,255,.07);padding:38px 0 50px;color:#8f8
   <section id="shots">
     <div class="wrap">
       <div class="kicker">Интерфейс</div>
-      <h2>Тёмный, тихий, без лишних кнопок</h2>
-      <p class="sub">Настройки собраны в одном месте, прогресс виден, а редактор открывается прямо на клипе.</p>
+      <h2>Живой макет, мастер и редактор в одном окне</h2>
+      <p class="sub">Пошаговый мастер с превью безопасных зон, тёмная и светлая темы, редактор со вкладками и пакетная работа над готовыми клипами.</p>
       <div class="shots feature">
-        <div class="shot"><img src="screenshots/vertcut-template.png" alt="Дубляж и настройка субтитров"><div class="cap"><b>Дубляж и шаблон</b><span>дорожка · сдвиг · субтитры</span></div></div>
-        <div class="stack">
-          <div class="shot"><img src="screenshots/vertcut-home.png" alt="Главный экран VertCut"><div class="cap"><b>Главный экран</b><span>ссылка или файл → настройки</span></div></div>
-          <div class="shot"><img src="screenshots/vertcut-results.png" alt="Готовые клипы"><div class="cap"><b>Готовые клипы</b><span>скачать · правка · ZIP</span></div></div>
-        </div>
+        <div class="shot"><img src="screenshots/vertcut-home.png" alt="Главный экран VertCut с профилями и очередью"><div class="cap"><b>Главный экран</b><span>профили в 1 клик · пакет ссылок · датчики GPU/ENC</span></div></div>
+        <div class="shot"><img src="screenshots/vertcut-results.png" alt="Результаты нарезки VertCut: теги, фильтры, быстрый отсмотр, WebM и GIF"><div class="cap"><b>Готовые клипы</b><span>#теги · пакетный выбор · отсмотр клавишами · MP4 / WebM / GIF</span></div></div>
+      </div>
+      <div class="shots full">
+        <div class="shot"><img src="screenshots/vertcut-editor.png" alt="Редактор клипа VertCut с живым макетом и вкладками"><div class="cap"><b>Редактор клипа с живым превью</b><span>форматы 9:16 / 4:5 / 1:1 / 16:9 · автообрезка чёрных полос · разметка вебки и фильма мышкой · реклама и звук</span></div></div>
       </div>
     </div>
   </section>
@@ -227,10 +258,10 @@ footer{border-top:1px solid rgba(255,255,255,.07);padding:38px 0 50px;color:#8f8
       <div class="kicker">Как это работает</div>
       <h2>Четыре шага до готовых файлов</h2>
       <div class="steps">
-        <div class="step"><h4>Ссылка или файл</h4><p>YouTube, Twitch, TikTok, VK, X, прямой mp4/m3u8 или файл с диска — включая MKV с японской озвучкой.</p></div>
-        <div class="step"><h4>Звук и текст</h4><p>Выберите вшитую дорожку или подключите внешний дубляж. Субтитры — свои, из контейнера или Whisper.</p></div>
-        <div class="step"><h4>Моменты и кроп</h4><p>Скоринг вирусности, отбор без пересечений, кадрирование по лицу, пресеты для стримов.</p></div>
-        <div class="step"><h4>Рендер и экспорт</h4><p>MP4 1080×1920, субтитры, хук. Скачать по одному, всё ZIP или папкой с именами.</p></div>
+        <div class="step"><h4>Профиль и источник</h4><p>Выберите профиль или вставьте 1–20 ссылок, либо перетащите сразу пачку видеофайлов и дубляж.</p></div>
+        <div class="step"><h4>Мастер настройки</h4><p>Задайте кадр (умный кроп, сплит-скрин, полосы, ручной ROI), стиль субтитров и длительность от 5 секунд.</p></div>
+        <div class="step"><h4>Поиск и анализ</h4><p>Локальный скоринг, экшен-детектор по движению, YouTube Heatmap или нейросеть выберут лучшие моменты.</p></div>
+        <div class="step"><h4>Отсмотр и экспорт</h4><p>Отсмотрите клипы с клавиатуры, поправьте детали в редакторе и забирайте MP4, WebM, GIF, ASS/SRT или ZIP.</p></div>
       </div>
     </div>
   </section>
@@ -239,39 +270,39 @@ footer{border-top:1px solid rgba(255,255,255,.07);padding:38px 0 50px;color:#8f8
     <div class="wrap">
       <div class="kicker">Установка</div>
       <h2>Из исходников — за пару минут</h2>
-      <p class="sub">Нужен Python 3.11–3.13 x64 и ~2 ГБ на диске. Модель Whisper скачается при первой транскрипции.</p>
+      <p class="sub">Нужен Python 3.11–3.13 x64 и ~2 ГБ на диске. FFmpeg подтягивается автоматически, модель Whisper скачается при первой транскрипции.</p>
       <div class="dl">
         <div class="dlcard">
           <span class="os">Windows 10/11 · x64</span>
           <h3>Один клик</h3>
-          <p>Скрипт создаст окружение, поставит зависимости и откроет окно приложения.</p>
+          <p>Скрипт создаст окружение <code>.venv-win</code>, поставит зависимости и откроет окно приложения.</p>
           <pre class="code">run_windows.bat</pre>
           <div class="meta"><span>Python 3.11–3.13</span><a class="btn primary" href="https://github.com/sulinetz/vertcut">GitHub</a></div>
         </div>
         <div class="dlcard">
           <span class="os">Windows · macOS · Linux</span>
           <h3>Вручную</h3>
-          <p>Виртуальное окружение, зависимости и запуск окна pywebview.</p>
+          <p>Виртуальное окружение, зависимости и запуск десктопного окна <code>pywebview</code>.</p>
           <pre class="code">python -m venv .venv
 pip install -r requirements-desktop.txt
 python desktop/main.py</pre>
           <div class="meta"><span>~2 ГБ с моделью</span><a class="btn" href="https://github.com/sulinetz/vertcut#быстрый-старт">Инструкция</a></div>
         </div>
         <div class="dlcard">
-          <span class="os">Без окна</span>
+          <span class="os">Веб-режим</span>
           <h3>Только сервер</h3>
-          <p>Интерфейс открывается в браузере. Удобно для второго экрана или удалённой машины.</p>
+          <p>Интерфейс открывается в любом браузере на компьютере или в локальной сети.</p>
           <pre class="code">python -m vertcut --port 8765</pre>
           <div class="meta"><span>http://127.0.0.1:8765</span><a class="btn" href="https://github.com/sulinetz/vertcut/blob/main/docs/WINDOWS.md">Windows</a></div>
         </div>
       </div>
-      <div class="note">Готовые архивы пока не публикуются: проект запускается из исходников. Сборка для Windows и macOS описана в <a href="https://github.com/sulinetz/vertcut/blob/main/README.md">README</a> и GitHub Actions.</div>
+      <div class="note">Ключи нейросетей, если вы их подключаете, хранятся только локально в вашей системе и никогда не попадают в репозиторий или облако VertCut.</div>
       <div class="faq">
-        <details><summary>Нужен интернет?</summary><p>Только чтобы скачать видео по ссылке или модель Whisper в первый раз. Нарезка, распознавание и рендер идут локально.</p></details>
-        <details><summary>Куда уходят видео и звук?</summary><p>Никуда. Всё лежит в папке приложения: <code>%APPDATA%\VertCut</code> на Windows или <code>~/Library/Application Support/VertCut</code> на macOS.</p></details>
-        <details><summary>Как подключить русский дубляж?</summary><p>Загрузите видео, откройте «Настройка субтитров» → блок «Внешняя дорожка (дубляж)» → «подключить» и выберите <code>.ac3</code>, <code>.mka</code> или контейнер. Галочка «Заменить звук дубляжом» включится сама, рядом — сдвиг в секундах.</p></details>
-        <details><summary>Можно свои шрифты?</summary><p>Да, TTF/OTF загружаются в редакторе и шаблоне. В комплекте 24 шрифта, включая рукописные и спортивные.</p></details>
-        <details><summary>А готовый .exe будет?</summary><p>Сборка настраивается через GitHub Actions. Пока используйте запуск из исходников — это занимает пару минут и не требует прав администратора.</p></details>
+        <details><summary>Как нарезать стрим или реакцию на фильм так, чтобы фильм не обрезался?</summary><p>Выберите профиль «Стрим / Реакция» или раскладку «Лицо крупно снизу/сверху». В мастере и редакторе есть кнопка разметки мышкой: выделите отдельно область вебки и отдельно область фильма/игры — оба окна попадут в вертикальный кадр без обрезки.</p></details>
+        <details><summary>Как вырезать моменты для RedGIFs из аниме или игр без речи?</summary><p>Выберите профиль «Аниме → RedGIFs» (режим «Экшен / без речи», длина <code>5–15 сек</code>, обрезка чёрных полос, без субтитров). Под готовым клипом сразу доступны кнопки скачивания в бесшовную петлю <code>WebM</code> (без звука) и <code>GIF</code>.</p></details>
+        <details><summary>Нужны ли API-ключи к нейросетям?</summary><p>Нет. По умолчанию анализ речи, экшен-детектор движения, YouTube Heatmap и Whisper работают офлайн и бесплатно. При желании в «Настройки → Нейросеть» можно указать свой ключ OpenRouter, Polza.ai, DeepSeek или Gemini для смыслового отбора и свободных тегов.</p></details>
+        <details><summary>Как подключить русский дубляж и свои шрифты?</summary><p>Подключите файл дубляжа (<code>.ac3</code>, <code>.mka</code>, <code>.mkv</code> и др.) в мастере или на главном экране — звук и распознавание переключатся на него с учётом сдвига. Свои шрифты <code>.ttf</code>/<code>.otf</code> загружаются кнопкой «+» прямо рядом со списком шрифтов.</p></details>
+        <details><summary>Куда сохраняются проекты и можно ли вынести их на другой диск?</summary><p>База и модели лежат в <code>%APPDATA%\VertCut</code> (Windows) или <code>~/Library/Application Support/VertCut</code> (macOS). Папку тяжёлых видеопроектов можно вынести на любой диск через <code>VERTCUT_PROJECTS</code> или файл <code>projects_dir.txt</code>.</p></details>
       </div>
     </div>
   </section>
@@ -282,6 +313,7 @@ python desktop/main.py</pre>
     <div>© 2026 VertCut · локальный конвейер клипов</div>
     <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap">
       <a href="https://github.com/sulinetz/vertcut">GitHub</a>
+      <a href="https://github.com/sulinetz/vertcut/blob/main/CHANGELOG.md">Changelog</a>
       <a href="https://github.com/sulinetz/vertcut/blob/main/LICENSE">Лицензия</a>
     </div>
   </div>
