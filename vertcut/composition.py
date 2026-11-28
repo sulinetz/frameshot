@@ -18,7 +18,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from . import platforms, render, subtitles
+from . import _brand, platforms, render, subtitles
 from . import timeline
 
 # Порядок слоёв снизу вверх. У звуковых слоёв z нет: они смешиваются, а не
@@ -377,6 +377,7 @@ def schema() -> Dict[str, Any]:
         })
     return {
         "version": 1,
+        "brand": _brand.brand_payload(),
         "layers": layers,
         "settings": [item.schema() for item in SPEC.values()],
     }

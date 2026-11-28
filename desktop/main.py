@@ -21,12 +21,14 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Dict
 
-APP_NAME = "VertCut"
+APP_NAME = "FrameShot"
 
 # при запуске из исходников (python desktop/main.py) пакет vertcut лежит рядом
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
+
+from vertcut import _brand  # noqa: E402
 
 IS_WINDOWS = sys.platform.startswith("win")
 IS_MACOS = sys.platform == "darwin"
@@ -573,8 +575,9 @@ def main() -> None:
 
         import webview
 
+        _bp = _brand.brand_payload()
         window = webview.create_window(
-            APP_NAME,
+            f"{_bp['app']} · {_bp['author']}",
             url,
             width=1380,
             height=900,

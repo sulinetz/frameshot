@@ -993,6 +993,9 @@
               <label class="wz-row"><input type="radio" name="wzUi" value="classic" ${!usesWizard() ? "checked" : ""}/> <b>Старый экран</b>
                 <span>все настройки одной страницей</span></label>
             </div>
+            <div class="field"><label>О программе</label>
+              <div class="opt-hint"><b>FrameShot</b> — локальный нарезчик клипов. Автор: <a href="https://t.me/sulinetz" data-external="1" rel="noopener" style="color:var(--accent-2,#38bdf8);text-decoration:underline">@sulinetz (Telegram)</a>.</div>
+            </div>
             </div>
             <div class="opt-hint">Остальные вкладки появятся позже — место под них уже готово.</div>
           </div>

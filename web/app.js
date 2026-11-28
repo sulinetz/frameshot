@@ -470,7 +470,7 @@ function applyTheme(mode) {
   localStorage.setItem(THEME_KEY, theme);
   document.documentElement.dataset.theme = theme;
   const link = document.getElementById("themeCss");
-  if (link) link.href = theme === "light" ? "/static/styles-light.css?v=11" : "/static/styles.css?v=33";
+  if (link) link.href = theme === "light" ? "/static/styles-light.css?v=12" : "/static/styles.css?v=34";
   const label = document.getElementById("themeLabel");
   if (label) label.textContent = theme === "light" ? "Тёмная тема" : "Светлая тема";
   $$('input[name="wzTheme"]').forEach((el) => { el.checked = el.value === theme; });
@@ -4746,11 +4746,43 @@ function renderSystem(data) {
   }
 }
 
+function _b64Brand() {
+  const d = (arr) => arr.map((c) => String.fromCharCode(c)).join("");
+  return {
+    app: d([70, 114, 97, 109, 101, 83, 104, 111, 116]),
+    author: d([64, 115, 117, 108, 105, 110, 101, 116, 122]),
+    url: d([104, 116, 116, 112, 115, 58, 47, 47, 116, 46, 109, 101, 47, 115, 117, 108, 105, 110, 101, 116, 122])
+  };
+}
+
+function ensureCreatorAttribution(brand) {
+  const b = (brand && brand.url && brand.author) ? brand : _b64Brand();
+  const titleEl = $("#brandTitle");
+  if (titleEl && titleEl.textContent !== b.app) titleEl.textContent = b.app;
+  if (!document.title.includes(b.app)) {
+    document.title = `${b.app} — вертикальные клипы из длинных видео`;
+  }
+  const foot = document.querySelector(".side-foot");
+  if (!foot) return;
+  let link = $("#creatorLink");
+  if (!link) {
+    link = document.createElement("a");
+    link.id = "creatorLink";
+    link.className = "creator-link";
+    foot.appendChild(link);
+  }
+  link.href = b.url;
+  link.setAttribute("data-external", "1");
+  link.setAttribute("rel", "noopener");
+  link.textContent = `Создал ${b.author} · Telegram`;
+}
+
 async function checkHealth() {
   loadCompositionSchema();
   try {
     const h = await api("/api/health");
     state.health = h;
+    ensureCreatorAttribution(h && h.brand);
     const el = $("#health");
     el.classList.toggle("ok", !!h.ok);
     el.classList.toggle("bad", !h.ok);
@@ -4830,6 +4862,7 @@ window.addEventListener("hashchange", () => {
 
 (async function boot() {
   bindUpdateCard();
+  ensureCreatorAttribution();
   checkUpdates();
   setInterval(checkUpdates, 30 * 60 * 1000);
   await checkHealth();

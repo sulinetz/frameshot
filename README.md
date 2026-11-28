@@ -1,8 +1,10 @@
-# VertCut
+# FrameShot (VertCut)
 
 **Длинное видео → вертикальные клипы.** Локально, без облака и подписок:
-скачивание, распознавание речи, умное кадрирование по лицу, караоке-субтитры
-и рендер 9:16 / 1:1 / 16:9.
+стримы и реакции, фильмы с дубляжом, аниме-экшен, караоке-субтитры
+и рендер 9:16 / 1:1 / 16:9 / WebM / GIF.
+
+[![Telegram](https://img.shields.io/badge/Telegram-@sulinetz-26A5E4?logo=telegram&logoColor=white)](https://t.me/sulinetz)
 
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-0ea5e9)](#быстрый-старт)

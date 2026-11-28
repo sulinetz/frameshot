@@ -145,13 +145,13 @@ if IS_MAC:
         bundle_identifier="com.vertcut.app",
         version=_APP_VERSION,
         info_plist={
-            "CFBundleDisplayName": "VertCut",
+            "CFBundleDisplayName": "FrameShot",
             "CFBundleShortVersionString": _APP_VERSION,
             "CFBundleVersion": _APP_VERSION,
             "LSMinimumSystemVersion": "11.0",
             "NSHighResolutionCapable": True,
             "NSRequiresAquaSystemAppearance": False,
             "LSApplicationCategoryType": "public.app-category.video",
-            "NSHumanReadableCopyright": "VertCut",
+            "NSHumanReadableCopyright": "FrameShot · @sulinetz (https://t.me/sulinetz)",
         },
     )

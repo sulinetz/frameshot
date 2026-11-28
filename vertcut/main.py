@@ -16,8 +16,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from . import (ads, app_settings, composition, custom_fonts, db, jobs, pipeline,
-               semantic, transcribe)
+from . import (_brand, ads, app_settings, composition, custom_fonts, db, jobs,
+               pipeline, semantic, transcribe)
 from ._version import __version__
 from .config import (ADHD_SPLIT_BACKEND_MIN, ADHD_SPLIT_UI_MAX, ADHD_SPLIT_UI_MIN,
                      ASSETS_DIR, DATA_DIR, PROJECTS_DIR, WEB_DIR, ffmpeg)
@@ -367,10 +367,16 @@ def health() -> Dict[str, Any]:
         "device": transcribe.device_info(),
         "projects": db.count_projects(),
         "max_upload_bytes": MAX_UPLOAD_BYTES,
+        "brand": _brand.brand_payload(),
         "adhd_split": {"min": round(ADHD_SPLIT_UI_MIN * 100),
                        "max": round(ADHD_SPLIT_UI_MAX * 100),
                        "backend_min": round(ADHD_SPLIT_BACKEND_MIN * 100)},
     }
+
+
+@app.get("/api/brand")
+def brand_info() -> Dict[str, Any]:
+    return {**_brand.brand_payload(), "version": __version__}
 
 
 @app.get("/api/system")
