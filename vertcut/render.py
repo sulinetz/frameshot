@@ -163,19 +163,29 @@ def _esc(path: Path) -> str:
 
 def _stream_chain(w: int, h: int, crop_path: Optional[Dict[str, Any]],
                   facecam: Dict[str, Any], layout: str, platform: str,
-                  src: str = "[0:v]", out: str = "[base]") -> str:
+                  src: str = "[0:v]", out: str = "[base]",
+                  content_rect: Optional[Dict[str, int]] = None) -> str:
     """Игра на весь кадр + врезка с лицом поверх (или полосой снизу)."""
     fx, fy = float(facecam["x"]), float(facecam["y"])
     fw, fh = int(facecam["w"]), int(facecam["h"])
     fx, fy = int(fx), int(fy)
     sharp = ",unsharp=5:5:0.8:5:5:0.0"
 
-    if crop_path:
+    target_h = 1280 if layout in ("band", "band_top") else h
+    if content_rect and int(content_rect.get("w") or 0) >= 16 and int(content_rect.get("h") or 0) >= 16:
+        crw = max(2, int(content_rect["w"]) & ~1)
+        crh = max(2, int(content_rect["h"]) & ~1)
+        crx = max(0, int(content_rect["x"]))
+        cry = max(0, int(content_rect["y"]))
+        base = (f"{src}crop={crw}:{crh}:{crx}:{cry},"
+                f"scale={w}:{target_h}:force_original_aspect_ratio=increase,"
+                f"crop={w}:{target_h},setsar=1")
+    elif crop_path:
         x_expr, y_expr = crop_expressions(crop_path)
         cw = int(crop_path["crop_w"])
         ch = int(crop_path["crop_h"])
         base = (f"{src}crop={cw}:{ch}:x='{x_expr}':y='{y_expr}',"
-                f"scale={w}:{h if layout not in ('band', 'band_top') else 1280}:flags=lanczos")
+                f"scale={w}:{target_h}:flags=lanczos")
     else:
         base = f"{src}scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}"
 
@@ -578,6 +588,8 @@ def render_clip(source: Path, clip_start: float, clip_end: float, out_path: Path
                 promo_windows: Optional[List[Tuple[float, float]]] = None,
                 promo_audio_vol: float = 0.0,
                 promo_split_ratio: float = 0.7,
+                source_crop: Optional[Dict[str, int]] = None,
+                content_rect: Optional[Dict[str, int]] = None,
                 info: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     if is_cancelled is not None and is_cancelled():
         raise Cancelled()
@@ -658,6 +670,15 @@ def render_clip(source: Path, clip_start: float, clip_end: float, out_path: Path
             vg.append(f"{joined}concat=n={len(segs)}:v=1:a=0[seq]")
     else:
         seq_src = "[0:v]"
+
+    if source_crop and layout not in STREAM_LAYOUTS:
+        scw = max(2, int(source_crop.get("w") or 0) & ~1)
+        sch = max(2, int(source_crop.get("h") or 0) & ~1)
+        scx = max(0, int(source_crop.get("x") or 0))
+        scy = max(0, int(source_crop.get("y") or 0))
+        if scw >= 16 and sch >= 16:
+            vg.append(f"{seq_src}crop={scw}:{sch}:{scx}:{scy}[scrop]")
+            seq_src = "[scrop]"
 
     split_r = p_split_ratio if promo_split_active else ratio
     top_h = split_geometry(w, h, split_r)["top_h"]
@@ -922,7 +943,7 @@ def render_clip(source: Path, clip_start: float, clip_end: float, out_path: Path
         vg.append(f"{top_label}[promo_bot]vstack=inputs=2[base]")
     elif layout in STREAM_LAYOUTS and facecam:
         vg.append(_stream_chain(w, h, crop_path, facecam, layout, platform,
-                                src=seq_src, out="[base]"))
+                                src=seq_src, out="[base]", content_rect=content_rect))
     elif mode == "auto" and crop_path:
         sharpen = float(crop_path.get("crop_w", info["width"])) < w * 1.15
         vg.append(_auto_chain(w, h, crop_path, sharpen, src=seq_src, out="[base]"))
@@ -1496,5 +1517,143 @@ def make_thumb(clip_path: Path, out_path: Path, at: float = 0.6) -> Optional[Pat
            "-frames:v", "1", "-vf", "scale=540:-2", "-q:v", "3", str(out_path)]
     proc = run(cmd)
     return out_path if proc.returncode == 0 and out_path.exists() else None
+
+
+_CROP_LINE_RE = re.compile(r"crop=(\d+):(\d+):(\d+):(\d+)")
+
+
+def detect_black_bars(source: Path, start: float, duration: float,
+                      info: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, int]]:
+    """Определяет чёрные поля (letterbox / pillarbox) через ffmpeg cropdetect."""
+    if info is None:
+        try:
+            info = probe(source)
+        except Exception:  # noqa: BLE001
+            return None
+    src_w = int(info.get("width") or 0)
+    src_h = int(info.get("height") or 0)
+    if src_w < 64 or src_h < 64:
+        return None
+    sample_dur = min(1.5, max(0.3, float(duration or 1.0) * 0.4))
+    sample_at = max(0.0, float(start or 0.0) + max(0.0, (float(duration or 0.0) - sample_dur) * 0.5))
+    try:
+        proc = subprocess.run(
+            [ffmpeg(), "-hide_banner", "-v", "info",
+             "-ss", f"{sample_at:.3f}", "-t", f"{sample_dur:.3f}",
+             "-i", str(source), "-vf", "cropdetect=24:2:0", "-an", "-sn", "-dn", "-f", "null", "-"],
+            capture_output=True, text=True, errors="replace", timeout=20,
+            **subprocess_kwargs(),
+        )
+    except Exception:  # noqa: BLE001
+        return None
+    matches = _CROP_LINE_RE.findall((proc.stderr or "") + "\n" + (proc.stdout or ""))
+    if not matches:
+        return None
+    boxes = [(int(cw), int(ch), int(cx), int(cy)) for cw, ch, cx, cy in matches]
+    # Берём медианный бокс по площади, чтобы случайный тёмный кадр не обрезал лишнего.
+    boxes.sort(key=lambda b: b[0] * b[1])
+    cw, ch, cx, cy = boxes[len(boxes) // 2]
+    cw = max(2, min(src_w, cw) & ~1)
+    ch = max(2, min(src_h, ch) & ~1)
+    cx = max(0, min(src_w - cw, cx))
+    cy = max(0, min(src_h - ch, cy))
+    if cw < src_w * 0.35 or ch < src_h * 0.35:
+        return None
+    if (src_w - cw) < 8 and (src_h - ch) < 8:
+        return None
+    return {"x": cx, "y": cy, "w": cw, "h": ch}
+
+
+def export_clip(clip_path: Path, dest: Path, fmt: str = "mp4",
+                loop_crossfade: float = 0.0, mute: bool = False) -> Path:
+    """Конвертирует готовый клип под RedGIFs/веб (webm/gif/mp4) с бесшовной петлёй или без звука."""
+    kind = str(fmt or "mp4").strip().lower()
+    if kind not in ("mp4", "webm", "gif"):
+        kind = "mp4"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    info = probe(clip_path)
+    dur = float(info.get("duration") or 0.0)
+    has_audio = bool(info.get("has_audio")) and not mute and kind != "gif"
+
+    cf = max(0.0, min(0.8, float(loop_crossfade or 0.0)))
+    if cf > 0.05 and dur >= max(1.5, cf * 3.0):
+        main_dur = dur - cf
+        vf = (
+            f"[0:v]split=2[vhead][vbody];"
+            f"[vhead]trim=0:{cf:.3f},setpts=PTS-STARTPTS[vh];"
+            f"[vbody]trim={cf:.3f}:{dur:.3f},setpts=PTS-STARTPTS[vb];"
+            f"[vb][vh]xfade=transition=fade:duration={cf:.3f}:offset={max(0.1, main_dur - cf):.3f},format=yuv420p[vloop]"
+        )
+        v_map = "[vloop]"
+        if has_audio:
+            af = (
+                f"[0:a]asplit=2[ahead][abody];"
+                f"[ahead]atrim=0:{cf:.3f},asetpts=PTS-STARTPTS[ah];"
+                f"[abody]atrim={cf:.3f}:{dur:.3f},asetpts=PTS-STARTPTS[ab];"
+                f"[ab][ah]acrossfade=d={cf:.3f}[aloop]"
+            )
+            fc = f"{vf};{af}"
+            a_map = "[aloop]"
+        else:
+            fc = vf
+            a_map = None
+    else:
+        fc = ""
+        v_map = None
+        a_map = None
+
+    cmd = [ffmpeg(), "-y", "-v", "error", "-i", str(clip_path)]
+    if kind == "gif":
+        palette = "fps=18,scale=540:-1:flags=lanczos,split[s0][s1];[s0]palettegen=stats_mode=diff[p];[s1][p]paletteuse"
+        if fc:
+            cmd += ["-filter_complex", f"{fc};{v_map}{palette}[out]", "-map", "[out]"]
+        else:
+            cmd += ["-vf", palette]
+        cmd += ["-loop", "0", "-map_metadata", "-1", "-map_chapters", "-1", str(dest)]
+    elif kind == "webm":
+        if fc:
+            cmd += ["-filter_complex", fc, "-map", v_map]
+            if a_map:
+                cmd += ["-map", a_map]
+        else:
+            cmd += ["-map", "0:v:0"]
+            if has_audio:
+                cmd += ["-map", "0:a:0"]
+        cmd += [
+            "-c:v", "libvpx-vp9", "-crf", "30", "-b:v", "0",
+            "-deadline", "realtime", "-cpu-used", "6", "-pix_fmt", "yuv420p",
+        ]
+        if has_audio:
+            cmd += ["-c:a", "libopus", "-b:a", "128k"]
+        else:
+            cmd += ["-an"]
+        cmd += ["-map_metadata", "-1", "-map_chapters", "-1", str(dest)]
+    else:
+        if fc:
+            cmd += ["-filter_complex", fc, "-map", v_map]
+            if a_map:
+                cmd += ["-map", a_map]
+        else:
+            cmd += ["-map", "0:v:0"]
+            if has_audio:
+                cmd += ["-map", "0:a:0"]
+        cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p"]
+        if has_audio:
+            cmd += ["-c:a", "aac", "-b:a", "128k"]
+        else:
+            cmd += ["-an"]
+        cmd += ["-movflags", "+faststart", "-map_metadata", "-1", "-map_chapters", "-1", str(dest)]
+
+    proc = run(cmd)
+    if proc.returncode != 0 or not dest.exists():
+        # Запасной кодек libvpx для сборок ffmpeg без libvpx-vp9
+        if kind == "webm":
+            fb_cmd = [x if x != "libvpx-vp9" else "libvpx" for x in cmd]
+            fb_cmd = [x for x in fb_cmd if x not in ("-deadline", "realtime", "-cpu-used", "6")]
+            proc = run(fb_cmd)
+        if proc.returncode != 0 or not dest.exists():
+            raise MediaError("Не удалось экспортировать клип: " + (proc.stderr or "")[-400:])
+    return dest
+
 
 

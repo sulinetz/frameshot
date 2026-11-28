@@ -328,7 +328,34 @@ def _attempt(url: str, dest_dir: Path, fmt: str, clients: Optional[List[str]],
         "download_seconds": download_seconds,
         "merge_seconds": merge_seconds,
         "avg_speed_mbps": avg_speed,
+        "heatmap": _compact_heatmap(info.get("heatmap")),
     }
+
+
+def _compact_heatmap(raw: Any, limit: int = 160) -> List[Dict[str, float]]:
+    """Сжимает график пересмотров YouTube (Most Replayed) до компактных интервалов."""
+    if not isinstance(raw, list):
+        return []
+    out: List[Dict[str, float]] = []
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        try:
+            st = float(item.get("start_time"))
+            en = float(item.get("end_time"))
+            val = float(item.get("value"))
+        except (TypeError, ValueError):
+            continue
+        if en > st >= 0.0:
+            out.append({
+                "s": round(st, 2),
+                "e": round(en, 2),
+                "v": round(max(0.0, min(1.0, val)), 3),
+            })
+    if len(out) > limit:
+        step = len(out) / limit
+        out = [out[int(i * step)] for i in range(limit)]
+    return out
 
 
 
@@ -820,6 +847,7 @@ def probe(url: str, browser: Optional[str] = None) -> Dict[str, Any]:
         "options": options,
         "recommended": recommended,
         "audio_size_mb": round(audio_size / 1024 / 1024) if audio_size else 0,
+        "heatmap": _compact_heatmap(info.get("heatmap")),
     }
 
 

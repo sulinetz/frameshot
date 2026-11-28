@@ -158,6 +158,12 @@ SPEC: Dict[str, Setting] = {s.key: s for s in (
        "Сколько высоты занимает основное видео в СДВГ-композиции.", 0.25, 0.85, 0.01, 2, unit="доля"),
     _s("segments", "bool", "main", False, "Экономный режим",
        "Сначала анализ полного видео, потом скачивание только выбранных моментов."),
+    _s("auto_trim_bars", "bool", "main", False, "Убирать чёрные полосы",
+       "Автоматически срезает чёрные поля по краям фильмов и аниме перед кадрированием."),
+    _s("facecam_rect", "text", "main", "", "Область вебки",
+       "Ручная рамка вебки стримера в долях кадра (x,y,w,h). Пусто — автопоиск."),
+    _s("content_rect", "text", "main", "", "Область контента",
+       "Ручная рамка окна фильма или игры в долях кадра (x,y,w,h). Пусто — весь кадр."),
     _s("export_subs", "bool", "main", False, "Файлы субтитров",
        "Кладёт рядом с клипом .srt и .ass — для загрузки на площадку вручную."),
 
@@ -291,13 +297,13 @@ SPEC: Dict[str, Setting] = {s.key: s for s in (
     _s("count", "int", "main", 0, "Сколько нарезок",
        "0 — авто по выбранной длине клипа.", 0, 200, 1, clip=False),
     _s("min_dur", "int", "main", 15, "Минимальная длина",
-       "Нижняя граница длины клипа при поиске моментов.", 8, 120, 1,
+       "Нижняя граница длины клипа при поиске моментов.", 3, 120, 1,
        clip=False, unit="с"),
     _s("max_dur", "int", "main", 60, "Максимальная длина",
        "Верхняя граница длины клипа. Должна быть больше минимальной.",
-       8, 180, 1, clip=False, unit="с"),
+       3, 180, 1, clip=False, unit="с"),
     _s("target_dur", "int", "main", 32, "Целевая длина",
-       "К этой длине стремится поиск моментов.", 8, 180, 1,
+       "К этой длине стремится поиск моментов.", 3, 180, 1,
        clip=False, unit="с"),
 )}
 
@@ -311,6 +317,49 @@ class CompositionError(ValueError):
 
 def setting(key: str) -> Optional[Setting]:
     return SPEC.get(key)
+
+
+def normalize_norm_rect(value: Any) -> str:
+    """Нормализует прямоугольник «x,y,w,h» в долях [0..1]; мусор -> пусто."""
+    if isinstance(value, dict):
+        parts = [value.get("x"), value.get("y"), value.get("w"), value.get("h")]
+    elif isinstance(value, (list, tuple)) and len(value) == 4:
+        parts = list(value)
+    else:
+        raw = str(value or "").strip()
+        if not raw:
+            return ""
+        parts = [p.strip() for p in raw.split(",")]
+    if len(parts) != 4:
+        return ""
+    try:
+        x, y, w, h = (float(p) for p in parts)
+    except (TypeError, ValueError):
+        return ""
+    if not all(0.0 <= v <= 1.0 for v in (x, y, w, h)):
+        return ""
+    if w < 0.02 or h < 0.02:
+        return ""
+    x = max(0.0, min(0.98, x))
+    y = max(0.0, min(0.98, y))
+    w = min(1.0 - x, w)
+    h = min(1.0 - y, h)
+    if w < 0.02 or h < 0.02:
+        return ""
+    return f"{x:.4f},{y:.4f},{w:.4f},{h:.4f}"
+
+
+def rect_to_pixels(value: Any, width: int, height: int) -> Optional[Dict[str, int]]:
+    """Переводит нормализованный «x,y,w,h» в пиксели чётного размера."""
+    norm = normalize_norm_rect(value)
+    if not norm or width <= 0 or height <= 0:
+        return None
+    x, y, w, h = (float(p) for p in norm.split(","))
+    px = max(0, min(width - 16, int(round(x * width)) // 2 * 2))
+    py = max(0, min(height - 16, int(round(y * height)) // 2 * 2))
+    pw = max(16, min(width - px, int(round(w * width)) // 2 * 2))
+    ph = max(16, min(height - py, int(round(h * height)) // 2 * 2))
+    return {"x": px, "y": py, "w": pw, "h": ph}
 
 
 def schema() -> Dict[str, Any]:

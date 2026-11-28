@@ -528,9 +528,34 @@ def _nearest_quiet(curve: List[float], mean_db: float, t: float, hop: float,
     return best
 
 
+def _heatmap_boost(heatmap: Optional[Sequence[Dict[str, Any]]], start: float, end: float) -> float:
+    """Средняя популярность фрагмента по yt-dlp heatmap («Самые пересматриваемые места»)."""
+    if not heatmap or end <= start:
+        return 0.0
+    weighted = 0.0
+    covered = 0.0
+    for pt in heatmap:
+        try:
+            ps = float(pt.get("start") if "start" in pt else pt.get("s", 0.0))
+            pe = float(pt.get("end") if "end" in pt else pt.get("e", 0.0))
+            val = float(pt.get("value") if "value" in pt else pt.get("v", 0.0))
+        except (TypeError, ValueError):
+            continue
+        inter = min(end, pe) - max(start, ps)
+        if inter > 0 and val > 0:
+            weighted += inter * max(0.0, min(1.0, val))
+            covered += inter
+    if covered <= 0:
+        return 0.0
+    # Нормализуем на ширину перекрытия или длину окна: единичный пик не должен раздуваться.
+    span = max(covered, (end - start) * 0.5)
+    return round(max(0.0, min(1.0, weighted / span)), 3)
+
+
 def _score_window(sents: List[Dict[str, Any]], media_duration: float,
                   curve: List[float], mean_db: float, hop: float,
-                  energy_offset: float = 0.0) -> Tuple[float, Dict[str, float]]:
+                  energy_offset: float = 0.0,
+                  heatmap: Optional[Sequence[Dict[str, Any]]] = None) -> Tuple[float, Dict[str, float]]:
     text = " ".join(s["text"] for s in sents)
     words = [w for s in sents for w in s["words"]]
     n_words = max(1, len(words))
@@ -626,6 +651,10 @@ def _score_window(sents: List[Dict[str, Any]], media_duration: float,
         "length_fit": round(length_fit, 3), "payoff": round(payoff, 3),
         "sponsor": round(_sponsor_penalty(text), 3), "weak_text": round(weak, 3),
     }
+    if heatmap:
+        heat = _heatmap_boost(heatmap, start, end)
+        score += 0.14 * heat
+        parts["heatmap"] = heat
     return round(min(1.0, max(0.0, score)), 4), parts
 
 
@@ -706,7 +735,8 @@ def find_segments(segments: List[Dict[str, Any]], media: Path, duration: float,
                   energy_offset: float = 0.0,
                   min_score: float = 0.0,
                   mood_filter: Optional[Sequence[str]] = None,
-                  type_filter: Optional[Sequence[str]] = None) -> List[Dict[str, Any]]:
+                  type_filter: Optional[Sequence[str]] = None,
+                  heatmap: Optional[Sequence[Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
     """Возвращает список клипов: тайминги, score, заголовок, объяснение.
 
     `min_score`, `mood_filter` и `type_filter` — те же фильтры, что у
@@ -754,7 +784,7 @@ def find_segments(segments: List[Dict[str, Any]], media: Path, duration: float,
                     if w_end - w_start > max_dur:  # перестраховка на длинных фразах
                         window, w_start, w_end = sents[i:jj + 1], start, candidate_end
                     score, parts = _score_window(window, duration, curve, mean_db, hop,
-                                                 energy_offset)
+                                                 energy_offset, heatmap=heatmap)
                     candidates.append({
                         "start": round(w_start, 3), "end": round(w_end, 3),
                         "duration": round(w_end - w_start, 2),
@@ -904,3 +934,216 @@ def find_segments(segments: List[Dict[str, Any]], media: Path, duration: float,
             "content_types": list(c.get("content_types") or []),
         })
     return out
+
+
+def _motion_curve(media: Path, duration: float) -> Tuple[List[float], float]:
+    """Оценка интенсивности движения по кадрам через поток grayscale ffmpeg."""
+    import subprocess
+    import numpy as np
+    from .config import ffmpeg
+
+    if duration <= 0 or not Path(media).exists():
+        return [], 0.5
+    fps = 1.0 if duration > 900 else 2.0
+    w, h = 160, 90
+    frame_bytes = w * h
+    cmd = [
+        ffmpeg(), "-hide_banner", "-v", "error", "-i", str(media),
+        "-vf", f"fps={fps},scale={w}:{h}:force_original_aspect_ratio=decrease,"
+               f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,format=gray",
+        "-an", "-sn", "-dn", "-f", "rawvideo", "-pix_fmt", "gray", "-",
+    ]
+    deltas: List[float] = []
+    try:
+        proc = subprocess.Popen(
+            cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            **utils.subprocess_kwargs(),
+        )
+    except Exception:  # noqa: BLE001
+        return [], 1.0 / fps
+
+    prev: Optional[Any] = None
+    assert proc.stdout is not None
+    try:
+        while True:
+            raw = proc.stdout.read(frame_bytes)
+            if len(raw) < frame_bytes:
+                break
+            cur = np.frombuffer(raw, dtype=np.uint8).astype(np.int16)
+            if prev is not None:
+                deltas.append(float(np.mean(np.abs(cur - prev))))
+            prev = cur
+        proc.wait(timeout=15)
+    except Exception:  # noqa: BLE001
+        try:
+            proc.kill()
+        except Exception:  # noqa: BLE001
+            pass
+    if not deltas:
+        return [], 1.0 / fps
+    # Нормализуем по 95-му перцентилю, чтобы вспышки не забивали всю шкалу.
+    sorted_d = sorted(deltas)
+    scale = max(2.0, sorted_d[min(len(sorted_d) - 1, int(len(sorted_d) * 0.95))])
+    normed = [round(min(1.0, max(0.0, d / scale)), 4) for d in deltas]
+    return normed, 1.0 / fps
+
+
+def _fmt_mmss(sec: float) -> str:
+    m, s = divmod(max(0, int(round(sec))), 60)
+    return f"{m:02d}:{s:02d}"
+
+
+def find_action_segments(media: Path, duration: float, count: int = 10,
+                         min_dur: float = 8, max_dur: float = 30,
+                         target_dur: float = 15,
+                         wav: Optional[Path] = None,
+                         energy_offset: float = 0.0,
+                         heatmap: Optional[Sequence[Dict[str, Any]]] = None,
+                         min_score: float = 0.0) -> List[Dict[str, Any]]:
+    """Подбирает динамичные сцены по движению в кадре, громкости и heatmap (без речи)."""
+    if duration <= 1.0:
+        return []
+    eff_min = max(3.0, min(float(min_dur), duration))
+    eff_max = max(eff_min, min(float(max_dur), duration))
+    eff_target = max(eff_min, min(eff_max, float(target_dur)))
+    limit = max(1, min(40, int(round(duration / max(3.0, eff_target))))) if count <= 0 else int(count)
+
+    motion, m_hop = _motion_curve(media, duration)
+    curve, mean_db = energy_curve(media, hop=0.5, wav=wav)
+    a_hop = 0.5
+    has_audio = bool(curve) and (max(curve) - min(curve) > 1.5)
+
+    if not motion and not has_audio and not heatmap:
+        return []
+
+    step = max(1.0, min(4.0, eff_target / 3.0))
+    span_variants = sorted({
+        round(max(eff_min, min(eff_max, eff_target * f)), 2)
+        for f in (0.75, 1.0, 1.25)
+    })
+
+    candidates: List[Dict[str, Any]] = []
+    t = 0.0
+    while t + eff_min <= duration + 0.01:
+        for span in span_variants:
+            s = t
+            e = min(duration, s + span)
+            if e - s < eff_min:
+                continue
+            m_val = 0.0
+            m_peak = 0.0
+            if motion:
+                i0 = max(0, min(len(motion) - 1, int(s / m_hop)))
+                i1 = max(i0 + 1, min(len(motion), int(e / m_hop)))
+                win_m = motion[i0:i1]
+                if win_m:
+                    m_val = sum(win_m) / len(win_m)
+                    m_peak = max(win_m)
+            loud = 0.0
+            if has_audio:
+                loud, _ = _energy_stats(curve, mean_db, s, e, a_hop, energy_offset)
+            heat = _heatmap_boost(heatmap, s, e) if heatmap else 0.0
+
+            motion_score = 0.65 * m_val + 0.35 * m_peak
+            if motion and has_audio:
+                score = 0.58 * motion_score + 0.28 * loud
+            elif motion:
+                score = 0.85 * motion_score
+            else:
+                score = 0.80 * loud
+            score += 0.20 * heat
+
+            if duration > 120:
+                guard = min(INTRO_GUARD, duration * 0.05)
+                if s < guard or e > duration - min(OUTRO_GUARD, duration * 0.05):
+                    score -= 0.10
+
+            score = round(max(0.0, min(1.0, score)), 4)
+            parts = {
+                "motion": round(motion_score, 3),
+                "audio": round(loud, 3),
+            }
+            if heatmap:
+                parts["heatmap"] = heat
+            candidates.append({
+                "start": round(s, 3),
+                "end": round(e, 3),
+                "duration": round(e - s, 2),
+                "score": score,
+                "parts": parts,
+            })
+        t += step
+
+    if not candidates:
+        return []
+
+    if min_score > 0:
+        above = [c for c in candidates if c["score"] >= float(min_score)]
+        candidates = above if above else candidates[:max(1, limit)]
+
+    candidates.sort(key=lambda c: c["score"], reverse=True)
+    # Разбрасываем пики по таймлайну, чтобы не нарезать всю пачку из одной сцены.
+    n_buckets = max(1, min(limit, int(duration / max(20.0, eff_target * 2))))
+    bucket_size = max(1.0, duration / n_buckets)
+    buckets: Dict[int, List[Dict[str, Any]]] = {}
+    for c in candidates:
+        b = min(n_buckets - 1, int(c["start"] / bucket_size))
+        buckets.setdefault(b, []).append(c)
+
+    ordered: List[Dict[str, Any]] = []
+    seeded_ids = set()
+    for b in range(n_buckets):
+        items = buckets.get(b)
+        if items:
+            ordered.append(items[0])
+            seeded_ids.add(id(items[0]))
+    ordered.sort(key=lambda c: c["score"], reverse=True)
+    for c in candidates:
+        if id(c) not in seeded_ids:
+            ordered.append(c)
+
+    picked: List[Dict[str, Any]] = []
+    for cand in ordered:
+        if len(picked) >= limit:
+            break
+        if any(min(p["end"], cand["end"]) - max(p["start"], cand["start"]) > 0.25 * min(p["duration"], cand["duration"])
+               for p in picked):
+            continue
+        picked.append(cand)
+
+    picked.sort(key=lambda c: c["start"])
+    out: List[Dict[str, Any]] = []
+    for idx, c in enumerate(picked):
+        start, end = c["start"], c["end"]
+        if has_audio:
+            qs = max(0.0, _nearest_quiet(curve, mean_db, start - 0.1, a_hop, window=0.25, offset=energy_offset))
+            qe = min(duration, _nearest_quiet(curve, mean_db, end + 0.15, a_hop, window=0.35, offset=energy_offset))
+            if eff_min <= (qe - qs) <= eff_max:
+                start, end = qs, qe
+        reasons = []
+        if c["parts"].get("motion", 0) >= 0.45:
+            reasons.append("движение в кадре")
+        if c["parts"].get("audio", 0) >= 0.45:
+            reasons.append("пик звука")
+        if c["parts"].get("heatmap", 0) >= 0.45:
+            reasons.append("популярный момент")
+        title = f"Экшен {_fmt_mmss(start)}"
+        out.append({
+            "idx": idx,
+            "start": round(start, 3),
+            "end": round(end, 3),
+            "duration": round(end - start, 2),
+            "score": c["score"],
+            "parts": c["parts"],
+            "title": title,
+            "hook": title,
+            "caption": "",
+            "keywords": [],
+            "words": [],
+            "mood": "action",
+            "why": ", ".join(reasons) if reasons else "динамичный отрезок",
+            "tag": "action",
+            "content_types": ["action"],
+        })
+    return out
+

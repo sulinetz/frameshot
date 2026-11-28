@@ -99,6 +99,9 @@ DEFAULT_OPTIONS: Dict[str, Any] = {
     "external_audio_track": -1,
     "audio_offset": 0.0,
     "export_order": "chrono",
+    "auto_trim_bars": False,
+    "facecam_rect": "",
+    "content_rect": "",
 }
 
 # Единый список настроек, которые попадают в клип. Его используют
@@ -119,6 +122,7 @@ CLIP_SETTING_KEYS = (
     "promo_timing", "promo_start_sec", "promo_duration_sec",
     "promo_period_sec", "promo_audio_vol", "promo_split_ratio",
     "audio_track", "external_audio", "external_audio_track", "audio_offset",
+    "auto_trim_bars", "facecam_rect", "content_rect",
 )
 
 # Разбор да/нет живёт в composition: один код для проекта, редактора и API.
@@ -135,7 +139,10 @@ def normalize_options(raw: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     # Простые диапазоны и перечисления берём из composition, чтобы проект,
     # редактор клипа и API не расходились в границах. Сложные правила
     # (длительности, имена файлов, фильтры) остаются ниже.
-    special = {"sub_position", "bg_video", "adhd_bg", "sub_font", "ad_events", "promo_footage"}
+    special = {
+        "sub_position", "bg_video", "adhd_bg", "sub_font",
+        "ad_events", "promo_footage", "facecam_rect", "content_rect",
+    }
     opts.update(composition.apply({
         key: opts.get(key) for key in composition.EDITABLE
         if key in opts and key not in special
@@ -146,8 +153,8 @@ def normalize_options(raw: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     except (TypeError, ValueError):
         opts["count"] = 0
     try:
-        opts["min_dur"] = max(8, min(120, int(opts["min_dur"])))
-        opts["max_dur"] = max(opts["min_dur"] + 5, min(180, int(opts["max_dur"])))
+        opts["min_dur"] = max(3, min(120, int(opts["min_dur"])))
+        opts["max_dur"] = max(opts["min_dur"] + 3, min(180, int(opts["max_dur"])))
         opts["target_dur"] = max(opts["min_dur"], min(opts["max_dur"], int(opts["target_dur"])))
     except (TypeError, ValueError):
         opts.update({"min_dur": 15, "max_dur": 60, "target_dur": 32})
@@ -173,8 +180,10 @@ def normalize_options(raw: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     if promo_id and ("/" in promo_id or "\\" in promo_id or ".." in promo_id):
         promo_id = ""
     opts["promo_footage"] = promo_id[:80]
+    opts["facecam_rect"] = composition.normalize_norm_rect(opts.get("facecam_rect"))
+    opts["content_rect"] = composition.normalize_norm_rect(opts.get("content_rect"))
 
-    if opts.get("select") not in ("smart", "even"):
+    if opts.get("select") not in ("smart", "even", "action"):
         opts["select"] = "smart"
     if opts.get("picker") not in semantic.PICKERS:
         opts["picker"] = "local"
@@ -342,6 +351,7 @@ def _download_phase(pid: str, project: Dict[str, Any], opts: Dict[str, Any],
         "uploader": meta.get("uploader"), "extractor": meta.get("extractor"),
         "audio_tracks": info.get("audio_streams") or [],
         "subtitle_tracks": subtitle_tracks,
+        "heatmap": meta.get("heatmap") or [],
     })
     # Выбор дорожки — один раз на проект: распознавание, замер громкости и
     # рендер должны получить один и тот же индекс.
@@ -814,7 +824,7 @@ def process_project(pid: str) -> None:
 
         select = opts.get("select") or "smart"
         transcript: Optional[Dict[str, Any]] = None
-        need_text = (select != "even" or bool(opts.get("subtitles"))
+        need_text = (select not in ("even", "action") or bool(opts.get("subtitles"))
                      or bool(opts.get("export_subs")))
         hook_ok = False
         prepared = None
@@ -908,29 +918,46 @@ def process_project(pid: str) -> None:
             })
         else:
             _update(pid, language=None)
-            db.merge_meta(pid, {"engine": "even-split"})
+            db.merge_meta(pid, {"engine": "action-detect" if select == "action" else "even-split"})
 
         save_transcript(workdir, transcript)
 
+        heatmap = (db.get_project(pid) or {}).get("meta", {}).get("heatmap") or []
+        wav_path = workdir / "audio16k.wav"
+        wav = wav_path if wav_path.exists() else None
+        energy_offset = 0.0
+        if dub is not None:
+            if str((transcript or {}).get("engine") or "").startswith("whisper"):
+                energy_offset = dub_offset
+            else:
+                wav = None
+
         if select == "smart" and no_speech:
-            select = "even"
+            select = "action"
             # Без речи число 10 из формы не должно превращать выбранные
             # «1–2 минуты» в 20-секундные куски.
             opts["count"] = 0
-            progress(0.55, "Речи не нашлось — режу на равные части")
-            db.merge_meta(pid, {"engine": "even-split", "no_speech": True})
-        if select == "even":
+            progress(0.55, "Речи не нашлось — ищу динамичные моменты")
+            db.merge_meta(pid, {"engine": "action-detect", "no_speech": True})
+
+        if select == "action":
+            progress(0.55, "Поиск экшен-сцен (движение и звук)")
+            found = analyze.find_action_segments(
+                source, duration,
+                count=opts["count"] or 0,
+                min_dur=opts["min_dur"], max_dur=opts["max_dur"],
+                target_dur=opts["target_dur"],
+                wav=wav, energy_offset=energy_offset,
+                heatmap=heatmap, min_score=opts["min_score"],
+            )
+            if not found:
+                progress(0.55, "Режу на равные части")
+                db.merge_meta(pid, {"engine": "even-split"})
+                found = _even_segments(duration, opts, transcript)
+        elif select == "even":
             progress(0.55, "Нарезка на равные части")
             found = _even_segments(duration, opts, transcript)
         else:
-            wav = workdir / "audio16k.wav"
-            energy_offset = 0.0
-            if dub is not None:
-                # Кривая громкости построена по дублю, а времена клипов — по видео.
-                if str((transcript or {}).get("engine") or "").startswith("whisper"):
-                    energy_offset = dub_offset
-                else:
-                    wav = None
             found = None
             picker = opts.get("picker") or "local"
             if picker != "local":
@@ -953,6 +980,7 @@ def process_project(pid: str) -> None:
                     min_score=opts["min_score"],
                     mood_filter=opts["mood_filter"],
                     type_filter=opts["type_filter"],
+                    heatmap=heatmap,
                 )
         if not found:
             raise RuntimeError("Не нашлось связных фрагментов. Попробуйте увеличить длину клипа.")
@@ -1325,6 +1353,26 @@ def _render_one(source: Path, workdir: Path, clip: Dict[str, Any],
         except Exception:  # noqa: BLE001
             source_info = None
 
+    src_w = int((source_info or {}).get("width") or 0)
+    src_h = int((source_info or {}).get("height") or 0)
+    facecam_rect_px = (
+        composition.rect_to_pixels(settings.get("facecam_rect"), src_w, src_h)
+        if src_w >= 16 and src_h >= 16 else None
+    )
+    content_rect_px = (
+        composition.rect_to_pixels(settings.get("content_rect"), src_w, src_h)
+        if src_w >= 16 and src_h >= 16 else None
+    )
+    source_crop: Optional[Dict[str, int]] = None
+    if layout not in render.STREAM_LAYOUTS:
+        if content_rect_px:
+            source_crop = content_rect_px
+        elif bool(settings.get("auto_trim_bars")):
+            source_crop = render.detect_black_bars(
+                source, float(clip["start"]), float(clip["end"]) - float(clip["start"]),
+                info=source_info,
+            )
+
     if promo_split_active:
         top_h = render.split_geometry(1080, 1920, promo_split_ratio)["top_h"]
         crop_aspect = f"1080:{top_h}"
@@ -1333,16 +1381,21 @@ def _render_one(source: Path, workdir: Path, clip: Dict[str, Any],
         top_h = render.split_geometry(1080, 1920, ratio)["top_h"]
         crop_aspect = f"1080:{top_h}"
     elif layout in render.STREAM_LAYOUTS:
-        # Пресет стрима: находим врезку и не даём окну кадрирования её накрыть.
-        try:
-            facecam = reframe.detect_facecam(source, clip["start"], clip["end"],
-                                             info=source_info)
-            if facecam:
-                # координаты врезки нужны предпросмотру в редакторе
-                settings = {**settings, "facecam": facecam}
-                db.update_clip(clip["id"], settings=settings)
-        except Exception:
-            facecam = None
+        # Пресет стрима: берём ручную область или находим врезку и не даём окну кадрирования её накрыть.
+        if facecam_rect_px:
+            facecam = {**facecam_rect_px, "share": 1.0, "source": [src_w, src_h], "manual": True}
+            settings = {**settings, "facecam": facecam}
+            db.update_clip(clip["id"], settings=settings)
+        else:
+            try:
+                facecam = reframe.detect_facecam(source, clip["start"], clip["end"],
+                                                 info=source_info)
+                if facecam:
+                    # координаты врезки нужны предпросмотру в редакторе
+                    settings = {**settings, "facecam": facecam}
+                    db.update_clip(clip["id"], settings=settings)
+            except Exception:
+                facecam = None
         if facecam:
             exclude = (facecam["x"], facecam["y"],
                        facecam["x"] + facecam["w"], facecam["y"] + facecam["h"])
@@ -1351,7 +1404,7 @@ def _render_one(source: Path, workdir: Path, clip: Dict[str, Any],
         else:
             layout = ""
 
-    if mode == "auto" or layout:
+    if (mode == "auto" or layout) and not (layout in render.STREAM_LAYOUTS and content_rect_px):
         try:
             crop_path = reframe.build_crop_path(
                 source, clip["start"], clip["end"], aspect=crop_aspect,
@@ -1362,6 +1415,24 @@ def _render_one(source: Path, workdir: Path, clip: Dict[str, Any],
         if not layout and crop_path and crop_path.get("coverage", 1.0) < 0.18:
             mode = "blur"
             crop_path = None
+
+    if crop_path and source_crop and layout not in render.STREAM_LAYOUTS:
+        # Сдвигаем окно автокадрирования в координаты обрезанного исходника без полей.
+        bx, by = int(source_crop["x"]), int(source_crop["y"])
+        bw, bh = int(source_crop["w"]), int(source_crop["h"])
+        cw = int(crop_path["crop_w"])
+        ch = int(crop_path["crop_h"])
+        if cw > bw or ch > bh:
+            ratio_fit = min(bw / max(2, cw), bh / max(2, ch))
+            cw = max(2, int(cw * ratio_fit) & ~1)
+            ch = max(2, int(ch * ratio_fit) & ~1)
+        crop_path = {
+            **crop_path,
+            "crop_w": cw,
+            "crop_h": ch,
+            "x": [max(0, min(bw - cw, int(v) - bx)) for v in crop_path.get("x", [])],
+            "y": [max(0, min(bh - ch, int(v) - by)) for v in crop_path.get("y", [])],
+        }
 
     if crop_path and (segs is not None or speed != 1.0):
         span = segs if segs is not None else [(0.0, float(clip["end"]) - float(clip["start"]))]
@@ -1443,6 +1514,8 @@ def _render_one(source: Path, workdir: Path, clip: Dict[str, Any],
         promo_windows=promo_windows,
         promo_audio_vol=float(settings.get("promo_audio_vol", 0) or 0) / 100.0,
         promo_split_ratio=promo_split_ratio,
+        source_crop=source_crop,
+        content_rect=content_rect_px if layout in render.STREAM_LAYOUTS else None,
         info=source_info,
     )
     settings = {**settings, "render_encoder": result.get("encoder", "libx264")}
