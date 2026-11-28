@@ -10,9 +10,9 @@
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-0ea5e9)](#быстрый-старт)
 [![Local first](https://img.shields.io/badge/local--first-no%20cloud-8b5cf6)](#приватность)
 [![License](https://img.shields.io/badge/license-proprietary-ef4444)](LICENSE)
-[![Stars](https://img.shields.io/github/stars/sulinetz/vertcut?style=flat&color=8b5cf6)](https://github.com/sulinetz/vertcut/stargazers)
+[![Stars](https://img.shields.io/github/stars/sulinetz/frameshot?style=flat&color=2563eb)](https://github.com/sulinetz/frameshot/stargazers)
 
-[Страница проекта](https://sulinetz.github.io/vertcut/) ·
+[Страница проекта](https://sulinetz.github.io/frameshot/) ·
 [Документация](PROJECT_CONTEXT.md) ·
 [Windows](docs/WINDOWS.md) ·
 [Changelog](CHANGELOG.md)
