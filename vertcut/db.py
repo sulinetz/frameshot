@@ -257,6 +257,15 @@ def clear_clips(project_id: str) -> None:
         conn.execute("DELETE FROM clips WHERE project_id=?", (project_id,))
 
 
+def delete_clip(cid: str) -> Optional[Dict[str, Any]]:
+    clip = get_clip(cid)
+    if not clip:
+        return None
+    with closing(connect()) as conn, conn:
+        conn.execute("DELETE FROM clips WHERE id=?", (cid,))
+    return clip
+
+
 def reset_stale_jobs() -> None:
     """Помечает задачи, прерванные остановкой сервера."""
     with closing(connect()) as conn, conn:

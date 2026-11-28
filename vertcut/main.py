@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import threading
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -93,6 +94,21 @@ class ProbeIn(BaseModel):
     cookies_browser: str = ""
 
 
+class BatchProjectIn(BaseModel):
+    urls: List[str] = []
+    options: Dict[str, Any] = {}
+    prepare_only: bool = False
+
+
+class PresetIn(BaseModel):
+    name: str
+    options: Dict[str, Any] = {}
+
+
+class BatchClipDeleteIn(BaseModel):
+    clip_ids: List[str] = []
+
+
 class StreamIn(BaseModel):
     url: str
     options: Dict[str, Any] = Field(default_factory=dict)
@@ -165,6 +181,14 @@ class ClipEdit(BaseModel):
     external_audio: Optional[bool] = None
     external_audio_track: Optional[int] = None
     audio_offset: Optional[float] = None
+    auto_trim_bars: Optional[bool] = None
+    facecam_rect: Optional[str] = None
+    content_rect: Optional[str] = None
+
+
+class BatchClipRerenderIn(BaseModel):
+    clip_ids: List[str] = []
+    patch: ClipEdit
 
 
 # Лимит загрузки: интерфейс берёт значение из /api/health и проверяет сам.
@@ -258,7 +282,8 @@ def _clean_clip_edit(body: ClipEdit) -> Dict[str, Any]:
     data = {k: v for k, v in data.items() if k in allowed}
 
     special = {"text", "start", "end", "hook", "title", "caption", "focus_x",
-               "bg_video", "adhd_bg", "sub_font", "ad_events", "promo_footage"}
+               "bg_video", "adhd_bg", "sub_font", "ad_events", "promo_footage",
+               "facecam_rect", "content_rect"}
     for key in list(data):
         if key in special:
             continue
@@ -294,6 +319,13 @@ def _clean_clip_edit(body: ClipEdit) -> Dict[str, Any]:
         if pid and pid != "random" and ads.get_asset(pid) is None:
             raise HTTPException(400, "Футаж не найден в библиотеке")
         data["promo_footage"] = pid[:80]
+    for rect_key in ("facecam_rect", "content_rect"):
+        if rect_key in data:
+            raw_rect = str(data[rect_key] or "").strip()
+            norm_rect = composition.normalize_norm_rect(raw_rect)
+            if raw_rect and not norm_rect:
+                raise HTTPException(400, f"Некорректная область {rect_key}: укажите x,y,w,h от 0 до 1")
+            data[rect_key] = norm_rect
     if "text" in data:
         data["text"] = str(data["text"] or "").strip()[:4000]
     for key in ("start", "end"):
@@ -474,6 +506,94 @@ def create_project(body: ProjectIn) -> Dict[str, Any]:
     else:
         jobs.submit_project(project["id"])
     return project
+
+
+@app.post("/api/projects/batch")
+def create_projects_batch(body: BatchProjectIn) -> Dict[str, Any]:
+    """Создаёт очередь проектов из списка ссылок с общим шаблоном."""
+    raw_urls = [str(u or "").strip() for u in (body.urls or []) if str(u or "").strip()]
+    if not raw_urls:
+        raise HTTPException(400, "Добавьте хотя бы одну ссылку")
+    if len(raw_urls) > 20:
+        raise HTTPException(400, "Максимум 20 ссылок за один раз")
+    for u in raw_urls:
+        if not u.startswith(("http://", "https://")):
+            raise HTTPException(400, f"Некорректная ссылка: {u[:80]}")
+    options = pipeline.normalize_options(body.options)
+    created: List[Dict[str, Any]] = []
+    for u in raw_urls:
+        project = db.create_project(u, options)
+        if body.prepare_only:
+            jobs.submit_prepare(project["id"])
+        else:
+            jobs.submit_project(project["id"])
+        created.append(db.get_project(project["id"]) or project)
+    return {"ok": True, "projects": created}
+
+
+_PRESETS_LOCK = threading.Lock()
+
+
+def _presets_file() -> Path:
+    return DATA_DIR / "presets.json"
+
+
+def _load_presets() -> List[Dict[str, Any]]:
+    path = _presets_file()
+    if not path.exists():
+        return []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return [p for p in data if isinstance(p, dict) and p.get("id") and p.get("name")]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _save_presets(items: List[Dict[str, Any]]) -> None:
+    path = _presets_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+@app.get("/api/presets")
+def presets_list() -> Dict[str, Any]:
+    with _PRESETS_LOCK:
+        return {"presets": _load_presets()}
+
+
+@app.post("/api/presets")
+def presets_save(body: PresetIn) -> Dict[str, Any]:
+    name = (body.name or "").strip()[:60]
+    if not name:
+        raise HTTPException(400, "Укажите название пресета")
+    cleaned = pipeline.normalize_options(body.options)
+    with _PRESETS_LOCK:
+        items = _load_presets()
+        existing = next((p for p in items if p["name"].lower() == name.lower()), None)
+        if existing is not None:
+            existing["name"] = name
+            existing["options"] = cleaned
+            preset = existing
+        else:
+            if len(items) >= 50:
+                raise HTTPException(400, "Слишком много пресетов (максимум 50)")
+            preset = {"id": uuid.uuid4().hex[:10], "name": name, "options": cleaned}
+            items.append(preset)
+        _save_presets(items)
+        return {"ok": True, "preset": preset, "presets": items}
+
+
+@app.delete("/api/presets/{preset_id}")
+def presets_delete(preset_id: str) -> Dict[str, Any]:
+    with _PRESETS_LOCK:
+        items = _load_presets()
+        kept = [p for p in items if p.get("id") != preset_id]
+        if len(kept) == len(items):
+            raise HTTPException(404, "Пресет не найден")
+        _save_presets(kept)
+        return {"ok": True, "presets": kept}
 
 
 @app.post("/api/probe")
@@ -1322,23 +1442,122 @@ def delete_dub(pid: str) -> Dict[str, Any]:
     return {"ok": True}
 
 
+def _remove_clip_files(clip: Dict[str, Any]) -> None:
+    pid = clip["project_id"]
+    cid = clip["id"]
+    for fp in (
+        clip.get("path"),
+        clip.get("thumb"),
+        PROJECTS_DIR / pid / "previews" / f"{cid}.mp4",
+        PROJECTS_DIR / pid / "ass" / f"{cid}.ass",
+    ):
+        if fp:
+            try:
+                Path(fp).unlink(missing_ok=True)
+            except Exception:  # noqa: BLE001
+                pass
+    exports_dir = PROJECTS_DIR / pid / "exports"
+    if exports_dir.is_dir():
+        for exp in exports_dir.glob(f"{cid}_*"):
+            try:
+                exp.unlink(missing_ok=True)
+            except Exception:  # noqa: BLE001
+                pass
+
+
 @app.get("/api/clips/{cid}/download")
-def clip_download(cid: str) -> FileResponse:
-    """Скачать клип с человеческим именем в выбранном порядке проекта."""
+def clip_download(cid: str, format: str = "mp4", loop: bool = False,
+                  mute: bool = False) -> FileResponse:
+    """Скачать клип в выбранном формате (mp4/webm/gif), опционально петлёй или без звука."""
     clip = db.get_clip(cid)
     if not clip or not clip.get("path"):
         raise HTTPException(404, "Клип не найден")
     path = Path(clip["path"])
     if not path.exists():
         raise HTTPException(404, "Файл клипа не найден на диске")
-    from . import utils
+    fmt = str(format or "mp4").strip().lower()
+    if fmt not in ("mp4", "webm", "gif"):
+        raise HTTPException(400, "Поддерживаются только mp4, webm и gif")
+
+    from . import render, utils
 
     project = db.get_project(clip["project_id"]) or {}
     order = ((project.get("options") or {}).get("export_order") or "chrono")
     ready = [c for c in db.list_clips(clip["project_id"]) if c["status"] == "ready"]
-    name = next((name for c, name in utils.named_exports(ready, order) if c["id"] == cid), None)
-    name = name or f"{utils.safe_filename(clip.get('title') or 'clip')}.mp4"
-    return FileResponse(path, media_type="video/mp4", filename=name)
+    base_name = next((name for c, name in utils.named_exports(ready, order) if c["id"] == cid), None)
+    stem = Path(base_name).stem if base_name else utils.safe_filename(clip.get("title") or "clip")
+    name = f"{stem}.{fmt}"
+
+    if fmt == "mp4" and not loop and not mute:
+        return FileResponse(path, media_type="video/mp4", filename=name)
+
+    exports_dir = PROJECTS_DIR / clip["project_id"] / "exports"
+    dest = exports_dir / f"{cid}_{fmt}_{int(bool(loop))}_{int(bool(mute))}.{fmt}"
+    if not dest.exists() or dest.stat().st_mtime < path.stat().st_mtime:
+        try:
+            render.export_clip(path, dest, fmt=fmt,
+                               loop_crossfade=0.35 if loop else 0.0,
+                               mute=bool(mute))
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(500, f"Ошибка конвертации: {str(exc)[:200]}") from exc
+    mime = {"mp4": "video/mp4", "webm": "video/webm", "gif": "image/gif"}[fmt]
+    return FileResponse(dest, media_type=mime, filename=name)
+
+
+@app.delete("/api/clips/{cid}")
+def clip_delete(cid: str) -> Dict[str, Any]:
+    clip = db.delete_clip(cid)
+    if not clip:
+        raise HTTPException(404, "Клип не найден")
+    _remove_clip_files(clip)
+    return {"ok": True, "id": cid}
+
+
+@app.post("/api/projects/{pid}/clips/batch-rerender")
+def clips_batch_rerender(pid: str, body: BatchClipRerenderIn) -> Dict[str, Any]:
+    project = db.get_project(pid)
+    if not project:
+        raise HTTPException(404, "Проект не найден")
+    ids = [str(cid) for cid in (body.clip_ids or []) if str(cid)]
+    if not ids:
+        raise HTTPException(400, "Выберите хотя бы один клип")
+    payload = _clean_clip_edit(body.patch)
+    if not payload:
+        raise HTTPException(400, "Не указаны параметры для обновления")
+    by_id = {c["id"]: c for c in db.list_clips(pid)}
+    queued = 0
+    skipped = 0
+    for cid in ids:
+        clip = by_id.get(cid)
+        if not clip:
+            continue
+        if (clip.get("settings") or {}).get("segments"):
+            skipped += 1
+            continue
+        jobs.submit_rerender(cid, dict(payload))
+        queued += 1
+    if queued == 0 and skipped == 0:
+        raise HTTPException(404, "Выбранные клипы не найдены в проекте")
+    return {"ok": True, "queued": queued, "skipped": skipped}
+
+
+@app.post("/api/projects/{pid}/clips/batch-delete")
+def clips_batch_delete(pid: str, body: BatchClipDeleteIn) -> Dict[str, Any]:
+    if not db.get_project(pid):
+        raise HTTPException(404, "Проект не найден")
+    ids = [str(cid) for cid in (body.clip_ids or []) if str(cid)]
+    if not ids:
+        raise HTTPException(400, "Выберите хотя бы один клип")
+    by_id = {c["id"]: c for c in db.list_clips(pid)}
+    deleted: List[str] = []
+    for cid in ids:
+        if cid not in by_id:
+            continue
+        removed = db.delete_clip(cid)
+        if removed:
+            _remove_clip_files(removed)
+            deleted.append(cid)
+    return {"ok": True, "deleted": deleted}
 
 
 @app.get("/api/clips/{cid}/subtitles.ass")
