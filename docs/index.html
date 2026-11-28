@@ -3,19 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>VertCut — стримы, фильмы, YouTube и аниме в вертикальные клипы</title>
-<meta name="description" content="VertCut — локальный конвейер клипов: стримы и реакции с разметкой вебки, фильмы с дубляжом и автообрезкой полос, экшен-нарезки в MP4, WebM и GIF, караоке-субтитры и ИИ-отбор моментов.">
-<meta property="og:title" content="VertCut — локальный конвейер клипов для Shorts, Reels и TikTok">
-<meta property="og:description" content="Стримы и реакции, фильмы с дубляжом, короткие лупы WebM/GIF, YouTube Heatmap, ИИ-отбор моментов и караоке-субтитры. Всё работает локально.">
+<title>VertCut — одно видео в десятки клипов</title>
+<meta name="description" content="VertCut — локальная нарезка стримов, фильмов, YouTube и аниме в вертикальные клипы 9:16, WebM и GIF.">
+<meta property="og:title" content="VertCut — одно видео в десятки клипов">
+<meta property="og:description" content="Стримы и реакции, фильмы с дубляжом, экшен-нарезки и караоке-субтитры. Локально на GPU.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://sulinetz.github.io/vertcut/">
 <meta property="og:image" content="https://sulinetz.github.io/vertcut/screenshots/vertcut-results.png">
-<meta property="og:site_name" content="VertCut">
-<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%232563eb'/%3E%3Cpath d='M18 5 9 18h6l-1 9 9-13h-6l1-9z' fill='white'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <script>
 (function(){
   try{
@@ -25,64 +23,59 @@
 })();
 </script>
 <style>
-/* Мягкая приглушённая светлая гамма (без ослепляющего #ffffff для комфорта в темноте) */
 :root{
   --bg:#e6eaf2;
-  --surface:#edf0f7;
-  --surface-elev:#f2f5fa;
-  --surface-deep:#dce2ec;
+  --surface:#edf1f8;
+  --surface-elev:#f3f6fc;
+  --surface-deep:#dce2ee;
   --nav-bg:rgba(235,239,246,.82);
   --border:rgba(24,33,54,.10);
-  --border-hi:rgba(37,99,235,.32);
-  --text:#192133;
-  --muted:#4c5873;
-  --muted-2:#6c7894;
+  --border-hi:rgba(37,99,235,.35);
+  --text:#172033;
+  --muted:#4e5a75;
+  --muted-2:#707c97;
   --blue:#2563eb;
   --cyan:#0284c7;
   --green:#059669;
+  --pink:#e11d48;
   --grad:linear-gradient(120deg,#2563eb 0%,#0284c7 52%,#6366f1 100%);
-  --pill-bg:rgba(37,99,235,.09);
-  --pill-text:#1e40af;
-  --code-bg:#dde3ee;
+  --pill-bg:rgba(37,99,235,.10);
+  --pill-text:#1d4ed8;
+  --code-bg:#dce2ee;
   --code-text:#1e293b;
-  --shadow:0 16px 40px rgba(20,30,52,.07);
-  --shadow-lg:0 28px 68px rgba(15,23,42,.14);
+  --shadow:0 16px 38px rgba(20,30,52,.07);
+  --shadow-lg:0 28px 66px rgba(15,23,42,.15);
   --ease:cubic-bezier(.22,1,.36,1);
 }
-
-/* Тёмная тема по желанию */
 html[data-theme="dark"]{
   --bg:#090c14;
-  --surface:rgba(255,255,255,.04);
-  --surface-elev:rgba(255,255,255,.06);
-  --surface-deep:rgba(7,10,18,.78);
-  --nav-bg:rgba(13,17,28,.78);
+  --surface:#101522;
+  --surface-elev:#161d2f;
+  --surface-deep:#1a2236;
+  --nav-bg:rgba(13,17,28,.80);
   --border:rgba(255,255,255,.09);
-  --border-hi:rgba(125,211,252,.30);
+  --border-hi:rgba(56,189,248,.34);
   --text:#eef2fb;
-  --muted:#9ba6c0;
-  --muted-2:#727d99;
+  --muted:#9aa5c0;
+  --muted-2:#707b97;
   --blue:#3b82f6;
   --cyan:#38bdf8;
   --green:#34d399;
+  --pink:#fb7185;
   --grad:linear-gradient(125deg,#60a5fa 0%,#22d3ee 52%,#a78bfa 100%);
-  --pill-bg:rgba(56,189,248,.11);
+  --pill-bg:rgba(56,189,248,.12);
   --pill-text:#bae6fd;
-  --code-bg:rgba(0,0,0,.44);
+  --code-bg:#070a11;
   --code-text:#dbeafe;
-  --shadow:0 18px 44px rgba(0,0,0,.42);
-  --shadow-lg:0 34px 86px rgba(0,0,0,.62);
+  --shadow:0 18px 42px rgba(0,0,0,.42);
+  --shadow-lg:0 32px 84px rgba(0,0,0,.64);
 }
-
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
 body{
-  margin:0;
-  background:var(--bg);
-  color:var(--text);
-  font:15.5px/1.6 "Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
-  -webkit-font-smoothing:antialiased;
-  overflow-x:hidden;
+  margin:0;background:var(--bg);color:var(--text);
+  font:15px/1.5 "Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  -webkit-font-smoothing:antialiased;overflow-x:hidden;
   transition:background .25s ease,color .25s ease;
 }
 a{color:inherit;text-decoration:none}
@@ -91,311 +84,276 @@ button{font:inherit;color:inherit;cursor:pointer}
 .ambient{
   position:fixed;inset:0;z-index:-2;pointer-events:none;
   background:
-    radial-gradient(900px 500px at 12% -5%,rgba(37,99,235,.10),transparent 62%),
-    radial-gradient(760px 440px at 90% 10%,rgba(14,165,233,.08),transparent 60%),
-    radial-gradient(840px 520px at 50% 108%,rgba(99,102,241,.08),transparent 64%);
+    radial-gradient(850px 440px at 14% -4%,rgba(37,99,235,.10),transparent 62%),
+    radial-gradient(760px 420px at 88% 12%,rgba(14,165,233,.08),transparent 60%);
 }
 html[data-theme="dark"] .ambient{
   background:
-    radial-gradient(900px 480px at 14% -6%,rgba(59,130,246,.18),transparent 65%),
-    radial-gradient(760px 440px at 88% 12%,rgba(34,211,238,.11),transparent 62%),
-    radial-gradient(880px 540px at 50% 108%,rgba(129,140,248,.12),transparent 64%);
+    radial-gradient(900px 480px at 14% -6%,rgba(59,130,246,.20),transparent 65%),
+    radial-gradient(760px 440px at 88% 12%,rgba(34,211,238,.12),transparent 62%);
 }
 
-.wrap{max-width:1160px;margin:0 auto;padding:0 28px}
+.wrap{max-width:1140px;margin:0 auto;padding:0 24px}
 
-/* Floating top bar */
-header{position:sticky;top:14px;z-index:30;padding:0 20px;margin-top:14px}
+/* Header */
+header{position:sticky;top:14px;z-index:30;padding:0 18px;margin-top:14px}
 .nav-pill{
-  max-width:1120px;margin:0 auto;height:58px;padding:0 12px 0 18px;
-  display:flex;align-items:center;gap:20px;border-radius:18px;
-  background:var(--nav-bg);
-  border:1px solid var(--border);
-  backdrop-filter:blur(20px) saturate(140%);
-  box-shadow:var(--shadow);
+  max-width:1100px;margin:0 auto;height:56px;padding:0 10px 0 16px;
+  display:flex;align-items:center;gap:18px;border-radius:17px;
+  background:var(--nav-bg);border:1px solid var(--border);
+  backdrop-filter:blur(18px) saturate(140%);box-shadow:var(--shadow);
 }
-.brand{display:flex;align-items:center;gap:10px;font-weight:750;font-size:17px;letter-spacing:-.02em}
-.mark{
-  width:30px;height:30px;border-radius:9px;
-  background:linear-gradient(135deg,#2563eb,#0ea5e9);
-  display:grid;place-items:center;
-  box-shadow:0 6px 16px rgba(37,99,235,.30);
-}
+.brand{display:flex;align-items:center;gap:9px;font-weight:800;font-size:17px;letter-spacing:-.02em}
+.mark{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,#2563eb,#0ea5e9);display:grid;place-items:center}
 .mark svg{width:16px;height:16px}
-.nav-links{display:flex;gap:4px;margin-left:8px}
-.nav-links a{
-  padding:7px 11px;border-radius:10px;font-size:13.5px;font-weight:500;color:var(--muted);
-  transition:color .18s,background .18s;
-}
+.nav-links{display:flex;gap:4px;margin-left:6px}
+.nav-links a{padding:7px 11px;border-radius:9px;font-size:13.5px;font-weight:600;color:var(--muted);transition:all .16s}
 .nav-links a:hover{color:var(--text);background:var(--surface-deep)}
 .nav-cta{margin-left:auto;display:flex;gap:8px;align-items:center}
-
 .theme-btn{
   width:38px;height:38px;border-radius:10px;display:grid;place-items:center;
-  border:1px solid var(--border);background:var(--surface-elev);color:var(--muted);
-  transition:all .18s;
+  border:1px solid var(--border);background:var(--surface-elev);color:var(--muted);transition:all .18s;
 }
-.theme-btn:hover{color:var(--text);border-color:var(--border-hi)}
+.theme-btn:hover{color:var(--text);border-color:var(--border-hi);transform:rotate(-12deg)}
 .theme-btn svg{width:17px;height:17px}
-
 .btn{
   display:inline-flex;align-items:center;justify-content:center;gap:8px;
-  height:39px;padding:0 16px;border-radius:11px;font-weight:600;font-size:13.5px;
+  height:38px;padding:0 16px;border-radius:11px;font-weight:650;font-size:13.5px;
   border:1px solid var(--border);background:var(--surface-elev);color:var(--text);
-  transition:transform .2s var(--ease),background .2s,border-color .2s,box-shadow .2s;
-  white-space:nowrap;
+  transition:transform .2s var(--ease),box-shadow .2s,border-color .2s;white-space:nowrap;
 }
-.btn:hover{transform:translateY(-1px);border-color:var(--border-hi)}
-.btn.lg{height:46px;padding:0 22px;border-radius:13px;font-size:14.5px}
-.btn.primary{
-  background:linear-gradient(125deg,#2563eb 0%,#0284c7 100%);
-  border:0;color:#f8fafc;
-  box-shadow:0 10px 24px rgba(37,99,235,.26);
-}
-.btn.primary:hover{box-shadow:0 14px 30px rgba(2,132,199,.32)}
+.btn:hover{transform:translateY(-2px);border-color:var(--border-hi)}
+.btn.lg{height:46px;padding:0 24px;border-radius:13px;font-size:14.5px}
+.btn.primary{background:linear-gradient(125deg,#2563eb,#0284c7);border:0;color:#f8fafc;box-shadow:0 10px 24px rgba(37,99,235,.26)}
+.btn.primary:hover{box-shadow:0 14px 32px rgba(2,132,199,.34)}
 .btn.ghost{background:transparent;border-color:transparent;color:var(--muted)}
-.btn.ghost:hover{background:var(--surface-deep);color:var(--text)}
 
-/* Hero */
-.hero{padding:62px 0 42px;text-align:center}
-.pill-tag{
-  display:inline-flex;align-items:center;gap:9px;
-  padding:6px 14px;border-radius:999px;font-size:12.5px;font-weight:600;
-  color:var(--pill-text);background:var(--pill-bg);border:1px solid var(--border-hi);
+/* Scroll reveal */
+.reveal{opacity:0;transform:translateY(18px);transition:opacity .55s var(--ease),transform .55s var(--ease)}
+.reveal.in{opacity:1;transform:none}
+
+/* Hero: big visual hook + animated pipeline */
+.hero{padding:52px 0 26px;text-align:center}
+.live-badge{
+  display:inline-flex;align-items:center;gap:8px;padding:5px 13px;border-radius:999px;
+  font-size:12px;font-weight:700;letter-spacing:.03em;color:var(--pill-text);
+  background:var(--pill-bg);border:1px solid var(--border-hi);
 }
-.pill-tag i{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green)}
+.live-badge i{width:7px;height:7px;border-radius:50%;background:var(--green);animation:pulse 1.8s infinite}
+@keyframes pulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.5);opacity:.45}}
+
 h1{
-  max-width:860px;margin:20px auto 18px;
-  font-size:clamp(36px,5.1vw,62px);line-height:1.05;letter-spacing:-.042em;font-weight:800;
+  margin:16px auto 12px;max-width:780px;
+  font-size:clamp(36px,5.4vw,64px);line-height:1.02;letter-spacing:-.045em;font-weight:800;
 }
 .grad{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
-.hero-lead{
-  max-width:650px;margin:0 auto 28px;font-size:17.5px;line-height:1.6;color:var(--muted);
-}
-.hero-actions{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
-.hero-meta{
-  display:flex;justify-content:center;gap:22px;flex-wrap:wrap;
-  margin-top:20px;font-size:13px;color:var(--muted-2);
-}
-.hero-meta span{display:inline-flex;align-items:center;gap:6px}
-.hero-meta svg{width:14px;height:14px;color:var(--green)}
+.hero-sub{max-width:520px;margin:0 auto 24px;font-size:16.5px;color:var(--muted);font-weight:500}
+.hero-cta{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
 
-/* Hero stage */
-.stage{position:relative;max-width:1040px;margin:44px auto 0;padding-bottom:18px}
-.win{
-  border-radius:20px;overflow:hidden;
-  border:1px solid var(--border);
-  background:#0c101b;
-  box-shadow:var(--shadow-lg);
+/* Animated Visual Transform Bar in Hero */
+.hero-demo{
+  margin:34px auto 0;max-width:980px;
+  display:grid;grid-template-columns:1fr auto 1fr;gap:18px;align-items:center;
+  padding:22px;border-radius:24px;background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow-lg);
 }
-.win-bar{
-  height:36px;padding:0 14px;display:flex;align-items:center;gap:8px;
-  background:#141a29;border-bottom:1px solid rgba(255,255,255,.08);
+.demo-box{
+  position:relative;border-radius:16px;overflow:hidden;
+  background:#0f1628;border:1px solid rgba(255,255,255,.10);
+  aspect-ratio:16/9;display:grid;place-items:center;
 }
-.dots{display:flex;gap:6px}
-.dots i{width:10px;height:10px;border-radius:50%}
-.dots i:first-child{background:#f87171}.dots i:nth-child(2){background:#fbbf24}.dots i:nth-child(3){background:#34d399}
-.win-url{
-  margin:0 auto;font:11.5px "JetBrains Mono",ui-monospace,monospace;color:#8e9ab5;
-  padding:3px 12px;border-radius:7px;background:rgba(255,255,255,.05);
+.demo-src{padding:14px}
+.src-screen{
+  position:relative;width:100%;height:100%;border-radius:10px;overflow:hidden;
+  background:linear-gradient(135deg,#1e1b4b,#0f172a 55%,#134e4a);
 }
-.win img{display:block;width:100%}
+.src-bars{
+  position:absolute;inset:0;border-top:18px solid #05070c;border-bottom:18px solid #05070c;
+  animation:barsCut 4.5s ease-in-out infinite;
+}
+@keyframes barsCut{0%,22%{border-top-width:18px;border-bottom-width:18px}45%,78%{border-top-width:0;border-bottom-width:0}100%{border-top-width:18px;border-bottom-width:18px}}
+.src-cam{
+  position:absolute;left:8%;top:12%;width:26%;height:34%;border-radius:8px;
+  border:2px dashed #22d3ee;background:rgba(34,211,238,.18);
+  display:grid;place-items:center;font-size:11px;font-weight:700;color:#cffafe;
+  animation:scanGlow 4.5s ease-in-out infinite;
+}
+.src-movie{
+  position:absolute;right:7%;top:14%;width:54%;height:70%;border-radius:8px;
+  border:2px dashed #fb7185;background:rgba(251,113,133,.13);
+  display:grid;place-items:center;font-size:11px;font-weight:700;color:#ffe4e6;
+}
+@keyframes scanGlow{0%,100%{box-shadow:0 0 0 rgba(34,211,238,0)}50%{box-shadow:0 0 22px rgba(34,211,238,.45)}}
 
-.stage-phone{
-  position:absolute;right:-14px;bottom:0;width:205px;
-  border-radius:28px;padding:7px;background:#111726;
-  border:1px solid rgba(255,255,255,.18);
-  box-shadow:var(--shadow-lg);
-  transform:rotate(2deg);
+.demo-arrow{
+  display:flex;flex-direction:column;align-items:center;gap:6px;font-size:11.5px;font-weight:700;color:var(--cyan);
 }
-.stage-phone img{display:block;width:100%;border-radius:22px}
-.stage-chip{
-  position:absolute;left:-12px;bottom:30px;
-  display:flex;align-items:center;gap:10px;padding:10px 15px;border-radius:14px;
-  background:var(--surface-elev);border:1px solid var(--border);
-  box-shadow:var(--shadow);font-size:13px;font-weight:600;color:var(--text);
-}
-.stage-chip i{width:8px;height:8px;border-radius:50%;background:var(--cyan)}
+.demo-arrow svg{width:28px;height:28px;animation:nudge 1.6s ease-in-out infinite}
+@keyframes nudge{0%,100%{transform:translateX(0)}50%{transform:translateX(5px)}}
 
-.sources{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin-top:32px}
-.sources span{
-  font-size:12.5px;color:var(--muted);padding:6px 12px;border-radius:999px;
-  background:var(--surface);border:1px solid var(--border);
+.demo-out{
+  display:flex;justify-content:center;gap:12px;align-items:center;
+}
+.mini-vert{
+  position:relative;width:116px;aspect-ratio:9/16;border-radius:16px;overflow:hidden;
+  background:linear-gradient(160deg,#1d4ed8,#0e7490 60%,#312e81);
+  border:2px solid rgba(255,255,255,.18);box-shadow:0 14px 32px rgba(0,0,0,.35);
+  display:flex;flex-direction:column;justify-content:space-between;
+}
+.mv-top{
+  height:64%;background:rgba(251,113,133,.20);border-bottom:2px solid rgba(255,255,255,.15);
+  display:grid;place-items:center;font-size:10px;font-weight:700;color:#ffe4e6;
+}
+.mv-cam{
+  height:36%;background:rgba(34,211,238,.25);
+  display:grid;place-items:center;font-size:10px;font-weight:700;color:#cffafe;
+}
+.mv-subs{
+  position:absolute;left:6px;right:6px;top:52%;transform:translateY(-50%);
+  text-align:center;font:800 10px/1.1 "Inter",sans-serif;color:#fff;
+  text-shadow:0 2px 5px #000;
+}
+.mv-subs b{color:#fde047;animation:wordPop 2.4s steps(1) infinite}
+@keyframes wordPop{0%,49%{color:#fde047}50%,100%{color:#fff}}
+.demo-badges{display:flex;flex-direction:column;gap:8px;text-align:left}
+.demo-badges span{
+  display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border-radius:10px;
+  background:var(--surface-elev);border:1px solid var(--border);font-size:12px;font-weight:700;
 }
 
-/* Sections */
-section{padding:84px 0 0;scroll-margin-top:26px}
-.sec-head{max-width:680px;margin-bottom:32px}
-.kicker{
-  display:inline-block;font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;
-  color:var(--cyan);margin-bottom:8px;
+/* Marquee strip */
+.marquee{overflow:hidden;margin:28px 0 0;padding:10px 0;mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent)}
+.track-m{display:flex;gap:10px;width:max-content;animation:scrollM 24s linear infinite}
+.track-m span{
+  padding:6px 14px;border-radius:999px;font-size:12.5px;font-weight:600;
+  background:var(--surface);border:1px solid var(--border);color:var(--muted);white-space:nowrap;
 }
-h2{margin:0 0 12px;font-size:clamp(28px,3.4vw,40px);line-height:1.1;letter-spacing:-.032em;font-weight:780}
-.sub{margin:0;color:var(--muted);font-size:16px;line-height:1.6}
+@keyframes scrollM{0%{transform:translateX(0)}100%{transform:translateX(-50%)}}
 
-/* Scenarios */
-.sc-shell{
-  border-radius:22px;border:1px solid var(--border);
-  background:var(--surface);padding:20px;box-shadow:var(--shadow);
-}
-.sc-tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
-.sc-tab{
-  padding:9px 16px;border-radius:11px;font-size:13.5px;font-weight:600;
-  background:var(--surface-elev);border:1px solid var(--border);color:var(--muted);
-  transition:all .18s var(--ease);
-}
-.sc-tab:hover{color:var(--text);border-color:var(--border-hi)}
-.sc-tab.active{
-  color:#f8fafc;border-color:transparent;
-  background:linear-gradient(125deg,#2563eb,#0284c7);
-  box-shadow:0 6px 18px rgba(37,99,235,.22);
-}
-.sc-body{
-  display:grid;grid-template-columns:1.1fr .9fr;gap:22px;align-items:center;
-  padding:22px;border-radius:16px;background:var(--surface-elev);border:1px solid var(--border);
-}
-.sc-info h3{margin:0 0 10px;font-size:21px;letter-spacing:-.02em}
-.sc-info p{margin:0 0 16px;color:var(--muted);font-size:14.8px}
-.sc-tags{display:flex;flex-wrap:wrap;gap:8px}
-.sc-tags span{
-  font-size:12px;font-weight:600;padding:5px 10px;border-radius:8px;
-  background:var(--pill-bg);border:1px solid var(--border-hi);color:var(--pill-text);
-}
-.sc-card{
-  border-radius:14px;padding:16px 18px;border:1px solid var(--border);
-  background:var(--surface);
-}
-.sc-card-row{
-  display:flex;justify-content:space-between;align-items:center;
-  padding:9px 0;border-bottom:1px solid var(--border);font-size:13.5px;
-}
-.sc-card-row:last-child{border-bottom:0;padding-bottom:0}
-.sc-card-row span{color:var(--muted)}
-.sc-card-row b{color:var(--text);font-weight:600;font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12.5px}
+/* Section */
+section{padding:72px 0 0;scroll-margin-top:26px}
+.sec-top{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:24px}
+.kicker{font-size:11.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--cyan);display:block;margin-bottom:6px}
+h2{margin:0;font-size:clamp(26px,3.2vw,38px);line-height:1.08;letter-spacing:-.035em;font-weight:800}
 
-/* Bento */
-.bento{display:grid;grid-template-columns:repeat(6,1fr);gap:14px}
-.tile{
-  grid-column:span 2;position:relative;padding:22px 24px;border-radius:20px;
-  background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow);
-  transition:transform .22s var(--ease),border-color .22s,background .22s;
-  display:flex;flex-direction:column;gap:9px;
+/* Interactive Modes (Visual Phone + 3 Chips, almost zero text) */
+.mode-box{
+  display:grid;grid-template-columns:1fr 290px;gap:24px;align-items:center;
+  padding:22px;border-radius:24px;background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow);
 }
-.tile.wide{grid-column:span 3;padding:26px}
-.tile:hover{transform:translateY(-3px);border-color:var(--border-hi);background:var(--surface-elev)}
-.tile-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.t-ico{
-  width:40px;height:40px;border-radius:12px;display:grid;place-items:center;
-  background:var(--pill-bg);border:1px solid var(--border-hi);color:var(--blue);
+.mode-pills{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.m-btn{
+  text-align:left;padding:16px;border-radius:16px;border:1px solid var(--border);
+  background:var(--surface-elev);transition:all .2s var(--ease);
 }
-.t-ico svg{width:20px;height:20px}
-.t-badge{
-  font-size:11px;font-weight:650;padding:4px 9px;border-radius:999px;
-  background:var(--surface-deep);border:1px solid var(--border);color:var(--muted);
-}
-.tile h3{margin:4px 0 0;font-size:16.8px;letter-spacing:-.015em}
-.tile p{margin:0;color:var(--muted);font-size:13.8px;line-height:1.58}
-.tile code{padding:1px 6px;border-radius:5px;background:var(--code-bg);color:var(--code-text);font-size:12px;font-family:"JetBrains Mono",ui-monospace,monospace}
+.m-btn:hover{border-color:var(--border-hi);transform:translateY(-2px)}
+.m-btn.active{border-color:transparent;background:linear-gradient(125deg,#2563eb,#0284c7);color:#f8fafc;box-shadow:0 10px 24px rgba(37,99,235,.22)}
+.m-btn b{display:block;font-size:15.5px;margin-bottom:4px}
+.m-btn span{font-size:12.5px;opacity:.82}
 
-/* Gallery */
-.gal-head{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:22px}
-.gal-tabs{display:inline-flex;gap:4px;padding:4px;border-radius:13px;background:var(--surface);border:1px solid var(--border)}
-.gal-tab{
-  padding:8px 14px;border-radius:9px;font-size:13px;font-weight:600;border:0;
-  background:transparent;color:var(--muted);transition:all .18s;
+.m-stage{
+  height:340px;border-radius:20px;background:#0c111e;border:1px solid rgba(255,255,255,.12);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;position:relative;overflow:hidden;
 }
+.m-phone{
+  width:154px;aspect-ratio:9/16;border-radius:20px;overflow:hidden;position:relative;
+  border:2px solid rgba(255,255,255,.2);background:linear-gradient(155deg,#1e3a8a,#0f172a);
+  box-shadow:0 18px 40px rgba(0,0,0,.5);display:flex;flex-direction:column;
+}
+.m-tag{
+  margin-top:12px;font:700 11.5px "JetBrains Mono",monospace;color:#7dd3fc;
+  background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.3);padding:4px 10px;border-radius:999px;
+}
+
+/* Bento Animated Micro-Widgets (visual first, <= 1 line of text each) */
+.bento{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.btile{
+  padding:20px;border-radius:20px;background:var(--surface);border:1px solid var(--border);
+  box-shadow:var(--shadow);display:flex;flex-direction:column;gap:12px;
+  transition:transform .22s var(--ease),border-color .22s;
+}
+.btile:hover{transform:translateY(-4px);border-color:var(--border-hi)}
+.b-vis{
+  height:92px;border-radius:13px;background:var(--surface-deep);border:1px solid var(--border);
+  position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;
+}
+.btile h3{margin:0;font-size:16px;letter-spacing:-.01em}
+.btile p{margin:0;font-size:13px;color:var(--muted)}
+
+/* Micro-widget animations */
+.wave{display:flex;align-items:center;gap:4px;height:42px}
+.wave i{width:5px;border-radius:4px;background:var(--cyan);animation:eq 1.1s ease-in-out infinite}
+.wave i:nth-child(2){animation-delay:.15s}.wave i:nth-child(3){animation-delay:.3s}
+.wave i:nth-child(4){animation-delay:.45s}.wave i:nth-child(5){animation-delay:.2s}
+.wave i:nth-child(6){animation-delay:.35s}
+@keyframes eq{0%,100%{height:12px;opacity:.45}50%{height:40px;opacity:1}}
+
+.karaoke-vis{font:800 14px "Inter",sans-serif;letter-spacing:.02em;display:flex;gap:6px}
+.karaoke-vis span{padding:3px 7px;border-radius:7px;transition:all .2s}
+.karaoke-vis span:nth-child(1){animation:k1 2.4s infinite}
+.karaoke-vis span:nth-child(2){animation:k2 2.4s infinite}
+.karaoke-vis span:nth-child(3){animation:k3 2.4s infinite}
+@keyframes k1{0%,33%{background:#facc15;color:#111;transform:scale(1.08)}34%,100%{background:transparent;color:var(--muted)}}
+@keyframes k2{34%,66%{background:#facc15;color:#111;transform:scale(1.08)}0%,33%,67%,100%{background:transparent;color:var(--muted)}}
+@keyframes k3{67%,100%{background:#facc15;color:#111;transform:scale(1.08)}0%,66%{background:transparent;color:var(--muted)}}
+
+.crop-anim{width:118px;height:66px;border-radius:8px;background:linear-gradient(120deg,#2563eb,#06b6d4);position:relative;overflow:hidden;border:1px solid rgba(255,255,255,.2)}
+.crop-anim:before,.crop-anim:after{content:"";position:absolute;left:0;right:0;height:13px;background:#090d16;animation:stripBars 3.2s ease-in-out infinite}
+.crop-anim:before{top:0}.crop-anim:after{bottom:0}
+@keyframes stripBars{0%,25%{height:13px}50%,80%{height:0}100%{height:13px}}
+
+.loop-ring{
+  display:flex;align-items:center;gap:10px;font:700 13px "JetBrains Mono",monospace;color:var(--blue);
+}
+.spin-ico{width:28px;height:28px;animation:spin 3s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.stack-cards{display:flex;gap:6px}
+.stack-cards i{
+  min-width:46px;padding:0 9px;height:52px;border-radius:8px;background:var(--surface-elev);border:1px solid var(--border-hi);
+  display:grid;place-items:center;font-style:normal;font:700 11px "JetBrains Mono",monospace;color:var(--blue);
+  animation:popCard 2.8s ease-in-out infinite;
+}
+.stack-cards i:nth-child(2){animation-delay:.3s}.stack-cards i:nth-child(3){animation-delay:.6s}
+@keyframes popCard{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+
+.gpu-meter{width:76%;display:flex;flex-direction:column;gap:6px;font:700 11px "JetBrains Mono",monospace;color:var(--muted)}
+.gpu-track{height:8px;border-radius:99px;background:rgba(0,0,0,.14);overflow:hidden}
+.gpu-fill{height:100%;border-radius:99px;background:linear-gradient(90deg,#2563eb,#06b6d4);animation:gpuRun 2.6s ease-in-out infinite}
+@keyframes gpuRun{0%{width:28%}50%{width:88%}100%{width:28%}}
+
+/* Real Screenshots Showcase */
+.gal-tabs{display:inline-flex;gap:4px;padding:4px;border-radius:12px;background:var(--surface);border:1px solid var(--border)}
+.gal-tab{padding:7px 14px;border-radius:9px;font-size:13px;font-weight:650;border:0;background:transparent;color:var(--muted);transition:all .16s}
 .gal-tab.active{background:linear-gradient(125deg,#2563eb,#0284c7);color:#f8fafc}
-.gal-frame{
-  border-radius:20px;overflow:hidden;border:1px solid var(--border);
-  background:#0c101b;box-shadow:var(--shadow-lg);
-}
+.gal-frame{border-radius:20px;overflow:hidden;border:1px solid var(--border);background:#0c101b;box-shadow:var(--shadow-lg)}
 .gal-frame img{display:block;width:100%}
-.gal-cap{
-  display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;
-  padding:14px 20px;background:var(--surface-elev);border-top:1px solid var(--border);
-  font-size:13px;color:var(--muted);
-}
-.gal-cap b{color:var(--text)}
 
-/* Steps */
-.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;counter-reset:st}
-.step{
-  padding:22px 20px;border-radius:18px;border:1px solid var(--border);
-  background:var(--surface);box-shadow:var(--shadow);
+/* Quick Install Bar */
+.install-box{
+  display:grid;grid-template-columns:1.1fr .9fr;gap:18px;align-items:center;
+  padding:26px;border-radius:24px;background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow);
 }
-.step:before{
-  counter-increment:st;content:"0" counter(st);
-  font:700 12px "JetBrains Mono",ui-monospace,monospace;color:var(--cyan);
+.code-pill{
+  padding:14px 16px;border-radius:14px;background:var(--code-bg);border:1px solid var(--border);
+  font:600 13.5px/1.6 "JetBrains Mono",ui-monospace,monospace;color:var(--code-text);
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
 }
-.step h4{margin:10px 0 6px;font-size:15.5px}
-.step p{margin:0;color:var(--muted);font-size:13.5px;line-height:1.55}
+.copy-mini{padding:5px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface-elev);font-size:12px;font-weight:600}
 
-/* Install */
-.dl{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
-.dlcard{
-  padding:24px;border-radius:20px;border:1px solid var(--border);
-  background:var(--surface);box-shadow:var(--shadow);
-  display:flex;flex-direction:column;gap:10px;
-}
-.dlcard .os{font-size:11.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--cyan)}
-.dlcard h3{margin:0;font-size:20px}
-.dlcard p{margin:0;color:var(--muted);font-size:13.8px}
-.code{
-  margin:8px 0 0;padding:12px 14px;border-radius:11px;
-  background:var(--code-bg);border:1px solid var(--border);
-  font:12.5px/1.6 "JetBrains Mono",ui-monospace,monospace;color:var(--code-text);
-  overflow-x:auto;white-space:pre-wrap;
-}
-.dlcard .meta{margin-top:auto;padding-top:14px;display:flex;align-items:center;justify-content:space-between;font-size:12.5px;color:var(--muted-2)}
-.privacy-banner{
-  margin-top:16px;padding:15px 18px;border-radius:15px;
-  background:var(--pill-bg);border:1px solid var(--border-hi);
-  color:var(--muted);font-size:13.5px;display:flex;align-items:center;gap:12px;
-}
-.privacy-banner b{color:var(--text)}
-
-/* FAQ */
-.faq{margin-top:26px;display:grid;gap:10px}
-details{
-  border-radius:15px;border:1px solid var(--border);background:var(--surface);
-  padding:0 18px;transition:border-color .2s;
-}
-details[open]{border-color:var(--border-hi);background:var(--surface-elev)}
-summary{
-  cursor:pointer;padding:16px 0;font-weight:600;font-size:14.8px;list-style:none;
-  display:flex;justify-content:space-between;align-items:center;gap:12px;
-}
-summary::-webkit-details-marker{display:none}
-summary:after{content:"+";color:var(--cyan);font-size:18px;font-weight:400}
-details[open] summary:after{content:"−"}
-details p{margin:0 0 16px;color:var(--muted);font-size:13.8px;line-height:1.6}
-details code{padding:1px 6px;border-radius:5px;background:var(--code-bg);color:var(--code-text);font-size:12px}
-
-footer{
-  margin-top:84px;border-top:1px solid var(--border);
-  padding:32px 0 46px;color:var(--muted-2);font-size:13px;
-}
+footer{margin-top:68px;border-top:1px solid var(--border);padding:26px 0 40px;color:var(--muted-2);font-size:13px}
 .foot{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
-.foot-links{display:flex;gap:18px;color:var(--muted)}
-.foot-links a:hover{color:var(--text)}
 
-@media (max-width:980px){
+@media (max-width:960px){
   .nav-links{display:none}
-  .stage-phone{display:none}
-  .stage-chip{position:static;margin-top:14px;display:inline-flex}
-  .sc-body{grid-template-columns:1fr}
-  .tile,.tile.wide{grid-column:span 3}
-  .steps{grid-template-columns:1fr 1fr}
-  .dl{grid-template-columns:1fr}
+  .hero-demo,.mode-box,.install-box{grid-template-columns:1fr}
+  .demo-arrow svg{transform:rotate(90deg)}
+  .bento{grid-template-columns:1fr 1fr}
 }
-@media (max-width:640px){
-  .wrap{padding:0 18px}
-  header{padding:0 12px}
-  .nav-cta .btn.ghost{display:none}
-  .bento{grid-template-columns:1fr}
-  .tile,.tile.wide{grid-column:span 1}
-  .steps{grid-template-columns:1fr}
-  section{padding:64px 0 0}
+@media (max-width:620px){
+  .bento,.mode-pills{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*:before,*:after{animation:none!important;transition:none!important}
 }
 </style>
 </head>
@@ -409,152 +367,128 @@ footer{
       VertCut
     </a>
     <nav class="nav-links">
-      <a href="#scenarios">Сценарии</a>
-      <a href="#features">Возможности</a>
-      <a href="#shots">Интерфейс</a>
-      <a href="#how">Как работает</a>
-      <a href="#install">Установка</a>
+      <a href="#modes">Режимы</a>
+      <a href="#features">Фишки</a>
+      <a href="#shots">Скриншоты</a>
+      <a href="#install">Старт</a>
     </nav>
     <div class="nav-cta">
-      <button type="button" class="theme-btn" id="themeToggle" title="Переключить светлую и тёмную тему" aria-label="Переключить тему">
+      <button type="button" class="theme-btn" id="themeToggle" title="Светлая / тёмная тема" aria-label="Тема">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
       </button>
       <a class="btn ghost" href="https://github.com/sulinetz/vertcut">GitHub</a>
-      <a class="btn primary" href="#install">Установить</a>
+      <a class="btn primary" href="#install">Скачать</a>
     </div>
   </div>
 </header>
 
 <main id="top">
   <div class="wrap hero">
-    <span class="pill-tag"><i></i> Локальный конвейер · CUDA / NVENC · без облака</span>
-    <h1>Длинные видео —<br><span class="grad">в вертикальные клипы</span></h1>
-    <p class="hero-lead">Нарезка стримов, реакций на фильмы, подкастов, YouTube и аниме. Умный кроп 9:16, ручная разметка вебки, караоке-субтитры, баннеры и экспорт в MP4, WebM и GIF на вашем компьютере.</p>
-    <div class="hero-actions">
-      <a class="btn lg primary" href="#install">Установить VertCut</a>
-      <a class="btn lg" href="https://github.com/sulinetz/vertcut">Открыть на GitHub</a>
-    </div>
-    <div class="hero-meta">
-      <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m5 12 5 5L20 7"/></svg> Стримы · Фильмы · Аниме</span>
-      <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m5 12 5 5L20 7"/></svg> Своя нейросеть или полностью офлайн</span>
-      <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m5 12 5 5L20 7"/></svg> Windows 10/11 · macOS</span>
+    <span class="live-badge"><i></i> Локально · CUDA / NVENC · 0₽ за облако</span>
+    <h1>Одно видео → <span class="grad">десятки клипов</span></h1>
+    <p class="hero-sub">Стримы, фильмы, YouTube и аниме в вертикальные Shorts, WebM и GIF.</p>
+    <div class="hero-cta">
+      <a class="btn lg primary" href="#install">Запустить за 2 минуты</a>
+      <a class="btn lg" href="https://github.com/sulinetz/vertcut">GitHub</a>
     </div>
 
-    <div class="stage">
-      <div class="win">
-        <div class="win-bar">
-          <div class="dots"><i></i><i></i><i></i></div>
-          <div class="win-url">VertCut Desktop · 127.0.0.1:8765</div>
+    <div class="hero-demo reveal in">
+      <div class="demo-box demo-src">
+        <div class="src-screen">
+          <div class="src-bars"></div>
+          <div class="src-cam">Вебка</div>
+          <div class="src-movie">Фильм / Игра</div>
         </div>
-        <img src="screenshots/vertcut-editor.png" alt="Редактор клипа VertCut с живым превью и вкладками">
       </div>
-      <div class="stage-phone"><img src="screenshots/subtitles-karaoke.png" alt="Караоке-субтитры VertCut 9:16"></div>
-      <div class="stage-chip"><i></i> MP4 1080×1920 · WebM петля · GIF</div>
+      <div class="demo-arrow">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+        <span>АВТО 9:16</span>
+      </div>
+      <div class="demo-out">
+        <div class="mini-vert">
+          <div class="mv-top">Фильм</div>
+          <div class="mv-cam">Вебка</div>
+          <div class="mv-subs">ВОТ <b>ЭТО</b> МОМЕНТ!</div>
+        </div>
+        <div class="demo-badges">
+          <span>⚡ Моменты + Heatmap</span>
+          <span>✂️ Без чёрных полос</span>
+          <span>💬 Караоке + свои шрифты</span>
+          <span>🔁 MP4 · WebM · GIF</span>
+        </div>
+      </div>
     </div>
 
-    <div class="sources">
-      <span>YouTube (+ Heatmap)</span><span>Twitch / Kick VOD и эфиры</span>
-      <span>TikTok / Reels / VK</span><span>Короткие лупы WebM / GIF</span>
-      <span>MKV + AC3 дубляж</span><span>Пакет до 20 ссылок</span>
+    <div class="marquee">
+      <div class="track-m">
+        <span>YouTube + Heatmap</span><span>Twitch / Kick</span><span>MKV + AC3 дубляж</span><span>Экшен без речи</span><span>WebM петли 5–15 с</span><span>Ручной ROI мышкой</span><span>Пакет до 20 ссылок</span><span>Реклама + GIF хромакей</span>
+        <span>YouTube + Heatmap</span><span>Twitch / Kick</span><span>MKV + AC3 дубляж</span><span>Экшен без речи</span><span>WebM петли 5–15 с</span><span>Ручной ROI мышкой</span><span>Пакет до 20 ссылок</span><span>Реклама + GIF хромакей</span>
+      </div>
     </div>
   </div>
 
-  <section id="scenarios">
+  <section id="modes">
     <div class="wrap">
-      <div class="sec-head">
-        <span class="kicker">Быстрые профили</span>
-        <h2>Один клик под ваш формат контента</h2>
-        <p class="sub">Не нужно каждый раз крутить десятки ползунков: выберите профиль на главном экране или сохраните собственный пресет.</p>
+      <div class="sec-top">
+        <div><span class="kicker">4 пресета</span><h2>Нажми — и погнали</h2></div>
       </div>
-      <div class="sc-shell">
-        <div class="sc-tabs" id="scTabs">
-          <button type="button" class="sc-tab active" data-sc="stream">Стрим / Реакция</button>
-          <button type="button" class="sc-tab" data-sc="movie">Фильм / Сериал</button>
-          <button type="button" class="sc-tab" data-sc="action">Аниме и экшен</button>
-          <button type="button" class="sc-tab" data-sc="youtube">YouTube и подкасты</button>
+      <div class="mode-box reveal">
+        <div class="mode-pills" id="modePills">
+          <button type="button" class="m-btn active" data-mode="stream"><b>🎙 Стрим / Реакция</b><span>Вебка + фильм без обрезки</span></button>
+          <button type="button" class="m-btn" data-mode="movie"><b>🎬 Фильм / Сериал</b><span>Срез полос + русский дубляж</span></button>
+          <button type="button" class="m-btn" data-mode="action"><b>⚡ Аниме и экшен</b><span>Поиск без речи → 5–15 с WebM/GIF</span></button>
+          <button type="button" class="m-btn" data-mode="youtube"><b>🔥 YouTube + ИИ</b><span>Heatmap + умные субтитры</span></button>
         </div>
-        <div class="sc-body" id="scBody"></div>
+        <div class="m-stage" id="mStage"></div>
       </div>
     </div>
   </section>
 
   <section id="features">
     <div class="wrap">
-      <div class="sec-head">
-        <span class="kicker">Возможности</span>
-        <h2>Продумано до деталей монтажа</h2>
-        <p class="sub">Собрано под реальные задачи: от обрезки чёрных полос в фильмах и аниме до вклейки рекламных футажей и пакетного отсмотра с клавиатуры.</p>
+      <div class="sec-top">
+        <div><span class="kicker">Без воды</span><h2>Что делает за тебя</h2></div>
       </div>
       <div class="bento">
-        <div class="tile wide">
-          <div class="tile-top">
-            <div class="t-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></div>
-            <span class="t-badge">Стримы и реакции</span>
-          </div>
-          <h3>Ручная разметка вебки, фильма и СДВГ-сплит</h3>
-          <p>Не даёт автокропу срезать кино или игру: выделите мышкой рамку вебки и окно контента прямо на исходном кадре. Плюс СДВГ сплит-скрин (40–85 %) со своим нижним видео.</p>
+        <div class="btile reveal">
+          <div class="b-vis"><div class="wave"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+          <h3>Экшен + Heatmap</h3>
+          <p>Ищет пики по движению, звуку и графикам YouTube — даже без слов.</p>
         </div>
-        <div class="tile wide">
-          <div class="tile-top">
-            <div class="t-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></div>
-            <span class="t-badge">Без речи и петли</span>
-          </div>
-          <h3>Экшен-режим, Heatmap и экспорт в WebM / GIF</h3>
-          <p>Находит динамику по движению в кадре и пикам громкости даже без речи (Whisper пропускается) + учитывает YouTube Heatmap. Выгружает <code>5–15 с</code> ролики в бесшовную петлю <code>WebM</code> без звука или <code>GIF</code>.</p>
+        <div class="btile reveal">
+          <div class="b-vis"><div class="karaoke-vis"><span>ВОТ</span><span>ЭТО</span><span>КЛИП</span></div></div>
+          <h3>Караоке и правка слов</h3>
+          <p>24+ шрифтов, загрузка TTF/OTF, экспорт ASS/SRT и автоподгон.</p>
         </div>
-
-        <div class="tile">
-          <div class="tile-top">
-            <div class="t-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5h5v5h-5z"/></svg></div>
-            <span class="t-badge">ИИ + локально</span>
-          </div>
-          <h3>Живые настроения и #теги</h3>
-          <p>Работает локально или через OpenRouter, Polza.ai, DeepSeek и Gemini со своими ключами. Ставит основной <code>#тег</code> под клипом и даёт фильтр по настроению.</p>
+        <div class="btile reveal">
+          <div class="b-vis"><div class="crop-anim"></div></div>
+          <h3>Срез чёрных полос</h3>
+          <p>Автоудаление киношных полей и ручное выделение области мышкой.</p>
         </div>
-
-        <div class="tile">
-          <div class="tile-top">
-            <div class="t-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h10M4 18h7"/></svg></div>
-            <span class="t-badge">24+ шрифтов</span>
+        <div class="btile reveal">
+          <div class="b-vis">
+            <div class="loop-ring">
+              <svg class="spin-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+              <span>WebM · GIF · LOOP</span>
+            </div>
           </div>
-          <h3>Караоке-субтитры и правка слов</h3>
-          <p>Загружайте свои TTF/OTF, меняйте слова в редакторе с сохранением таймингов, выгружайте <code>ASS</code> и <code>SRT</code> отдельно.</p>
+          <h3>Быстрый экспорт петель</h3>
+          <p>Нарезка от 5 сек, бесшовная петля WebM без звука и GIF в 1 клик.</p>
         </div>
-
-        <div class="tile">
-          <div class="tile-top">
-            <div class="t-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/></svg></div>
-            <span class="t-badge">GIF + хромакей</span>
-          </div>
-          <h3>Рекламные баннеры и футажи</h3>
-          <p>PNG, видео и GIF с удалением зелёного/чёрного фона: наложение поверх кадра, нижняя врезка или вставка с паузой основного видео.</p>
+        <div class="btile reveal">
+          <div class="b-vis"><div class="stack-cards"><i>URL×20</i><i>DEL</i><i>E</i></div></div>
+          <h3>Пакеты и отсмотр</h3>
+          <p>Очередь ссылок, свои пресеты, пакетный рендер и отсмотр клавишами.</p>
         </div>
-
-        <div class="tile">
-          <div class="tile-top">
-            <div class="t-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V6l10-2v12"/><circle cx="6" cy="18" r="3"/><circle cx="16" cy="16" r="3"/></svg></div>
-            <span class="t-badge">AC3 / MKA / MKV</span>
+        <div class="btile reveal">
+          <div class="b-vis">
+            <div class="gpu-meter">
+              <div style="display:flex;justify-content:space-between"><span>NVENC / CUDA</span><span>FAST</span></div>
+              <div class="gpu-track"><div class="gpu-fill"></div></div>
+            </div>
           </div>
-          <h3>Дубляж и дорожки</h3>
-          <p>Подключите отдельный файл дубляжа со сдвигом в секундах или выберите нужную вшитую дорожку — субтитры снимутся именно с неё.</p>
-        </div>
-
-        <div class="tile">
-          <div class="tile-top">
-            <div class="t-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h10"/></svg></div>
-            <span class="t-badge">Поток работы</span>
-          </div>
-          <h3>Пакеты, пресеты и отсмотр</h3>
-          <p>Очередь до 20 ссылок, мультивыбор файлов, свои пресеты, пакетный перерендер/удаление и быстрый отсмотр с клавиатуры (<code>←/→</code>, <code>Пробел</code>, <code>E</code>, <code>Del</code>).</p>
-        </div>
-
-        <div class="tile">
-          <div class="tile-top">
-            <div class="t-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M2 12h4M18 12h4"/></svg></div>
-            <span class="t-badge">CUDA · NVENC</span>
-          </div>
-          <h3>Быстрый рендер и прямой эфир</h3>
-          <p>Аппаратное декодирование/кодирование на видеокарте NVIDIA, нарезка Twitch/YouTube стримов на лету, автосрез чёрных полос и тёмная/светлая темы.</p>
+          <h3>Реклама, дубляж и GPU</h3>
+          <p>GIF-футажи с хромакеем, внешний <code>.ac3</code> дубляж и рендер на видеокарте.</p>
         </div>
       </div>
     </div>
@@ -562,82 +496,32 @@ footer{
 
   <section id="shots">
     <div class="wrap">
-      <div class="gal-head">
-        <div>
-          <span class="kicker">Интерфейс</span>
-          <h2>Посмотрите приложение в работе</h2>
-        </div>
+      <div class="sec-top">
+        <div><span class="kicker">Вживую</span><h2>Интерфейс</h2></div>
         <div class="gal-tabs" id="galTabs">
-          <button type="button" class="gal-tab active" data-gal="home">Главный экран</button>
-          <button type="button" class="gal-tab" data-gal="results">Готовые клипы</button>
-          <button type="button" class="gal-tab" data-gal="editor">Редактор клипа</button>
+          <button type="button" class="gal-tab active" data-gal="home">Старт</button>
+          <button type="button" class="gal-tab" data-gal="results">Клипы</button>
+          <button type="button" class="gal-tab" data-gal="editor">Редактор</button>
         </div>
       </div>
-      <div class="gal-frame">
-        <img id="galImg" src="screenshots/vertcut-home.png" alt="Главный экран VertCut">
-        <div class="gal-cap"><b id="galTitle">Главный экран</b><span id="galDesc">Профили в 1 клик, очередь до 20 ссылок, датчики CPU / GPU / ENC и переключение темы</span></div>
-      </div>
-    </div>
-  </section>
-
-  <section id="how">
-    <div class="wrap">
-      <div class="sec-head">
-        <span class="kicker">Процесс</span>
-        <h2>Четыре шага до готовой пачки</h2>
-      </div>
-      <div class="steps">
-        <div class="step"><h4>Профиль и источник</h4><p>Выберите готовый профиль или добавьте ссылки / файлы и при необходимости внешний дубляж.</p></div>
-        <div class="step"><h4>Мастер настройки</h4><p>Проверьте живой кадр, разметку вебки или сплит-скрина, стиль субтитров и длительность.</p></div>
-        <div class="step"><h4>Поиск моментов</h4><p>Локальный анализ, экшен-детектор, YouTube Heatmap или нейросеть отберут лучшие сцены.</p></div>
-        <div class="step"><h4>Отсмотр и экспорт</h4><p>Отсмотрите клипы с клавиатуры, подправьте детали и забирайте MP4, WebM, GIF, ASS/SRT или ZIP.</p></div>
+      <div class="gal-frame reveal">
+        <img id="galImg" src="screenshots/vertcut-home.png" alt="Интерфейс VertCut">
       </div>
     </div>
   </section>
 
   <section id="install">
     <div class="wrap">
-      <div class="sec-head">
-        <span class="kicker">Установка</span>
-        <h2>Запуск из исходников за 2 минуты</h2>
-        <p class="sub">Нужен Python 3.11–3.13 x64 и ~2 ГБ на диске. FFmpeg подтягивается автоматически, модель Whisper скачается при первой транскрипции.</p>
-      </div>
-      <div class="dl">
-        <div class="dlcard">
-          <span class="os">Windows 10/11 · x64</span>
-          <h3>Один клик</h3>
-          <p>Скрипт создаст виртуальное окружение, поставит зависимости и откроет окно приложения.</p>
-          <pre class="code">run_windows.bat</pre>
-          <div class="meta"><span>Python 3.11–3.13</span><a class="btn primary" href="https://github.com/sulinetz/vertcut">GitHub</a></div>
+      <div class="install-box reveal">
+        <div>
+          <span class="kicker">Установка</span>
+          <h2>Windows, macOS и Linux</h2>
+          <p style="margin:8px 0 0;color:var(--muted)">Python 3.11–3.13. Всё работает локально, ключи ИИ необязательны.</p>
         </div>
-        <div class="dlcard">
-          <span class="os">Windows · macOS · Linux</span>
-          <h3>Вручную</h3>
-          <p>Чистая установка в виртуальное окружение и запуск десктопного окна.</p>
-          <pre class="code">python -m venv .venv
-pip install -r requirements-desktop.txt
-python desktop/main.py</pre>
-          <div class="meta"><span>pywebview</span><a class="btn" href="https://github.com/sulinetz/vertcut#быстрый-старт">README</a></div>
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <div class="code-pill"><span>run_windows.bat</span><button type="button" class="copy-mini" data-copy="run_windows.bat">Копир.</button></div>
+          <div class="code-pill"><span>python -m vertcut --port 8765</span><button type="button" class="copy-mini" data-copy="python -m vertcut --port 8765">Копир.</button></div>
         </div>
-        <div class="dlcard">
-          <span class="os">Браузер / сервер</span>
-          <h3>Веб-режим</h3>
-          <p>Удобно для работы на втором мониторе или удалённой машине.</p>
-          <pre class="code">python -m vertcut --port 8765</pre>
-          <div class="meta"><span>http://127.0.0.1:8765</span><a class="btn" href="https://github.com/sulinetz/vertcut/blob/main/docs/WINDOWS.md">Windows</a></div>
-        </div>
-      </div>
-
-      <div class="privacy-banner">
-        <div>🔒</div>
-        <div><b>Приватно по умолчанию:</b> видео, аудио и ключи к нейросетям хранятся только локально в вашей системе. Никакие файлы не отправляются в облако и не попадают в репозиторий.</div>
-      </div>
-
-      <div class="faq">
-        <details><summary>Как нарезать стрим или реакцию на фильм без обрезки экрана?</summary><p>Выберите профиль «Стрим / Реакция» или раскладку «Лицо крупно снизу/сверху». В мастере и редакторе нажмите разметку мышкой и обведите отдельно вебку и отдельно фильм/игру — обе области попадут в вертикальный кадр.</p></details>
-        <details><summary>Как делать короткие петли WebM или GIF без речи?</summary><p>Включите режим «Экшен / без речи», выберите длину <code>5–15 сек</code> и при необходимости автообрезку чёрных полос. Под каждым готовым клипом появятся кнопки выгрузки в бесшовную петлю <code>WebM</code> без звука и <code>GIF</code>.</p></details>
-        <details><summary>Обязательно ли подключать API-ключи нейросетей?</summary><p>Нет. По умолчанию работают офлайн-скоринг речи, детектор экшена по движению/звуку, YouTube Heatmap и локальный Whisper. Свои ключи OpenRouter, Polza.ai, DeepSeek или Gemini нужны только для смыслового ИИ-отбора.</p></details>
-        <details><summary>Как перенести папку тяжёлых видеопроектов на другой диск?</summary><p>Задайте переменную окружения <code>VERTCUT_PROJECTS</code> или укажите путь в файле <code>projects_dir.txt</code> рядом с базой приложения (<code>%APPDATA%\VertCut</code> на Windows).</p></details>
       </div>
     </div>
   </section>
@@ -645,8 +529,8 @@ python desktop/main.py</pre>
 
 <footer>
   <div class="wrap foot">
-    <div>© 2026 VertCut · локальный конвейер клипов</div>
-    <div class="foot-links">
+    <div>© 2026 VertCut · локальная нарезка видео</div>
+    <div style="display:flex;gap:16px">
       <a href="https://github.com/sulinetz/vertcut">GitHub</a>
       <a href="https://github.com/sulinetz/vertcut/blob/main/CHANGELOG.md">Changelog</a>
       <a href="https://github.com/sulinetz/vertcut/blob/main/LICENSE">Лицензия</a>
@@ -655,102 +539,56 @@ python desktop/main.py</pre>
 </footer>
 
 <script>
-const SCENARIOS = {
+const MODES = {
   stream: {
-    title: "Стрим, подкаст или реакция на фильм",
-    desc: "Вебка не закрывает происходящее на экране: выделите мышкой окно лица и окно фильма/игры, либо оставьте автопоиск. Субтитры с подсветкой слов и хук сверху добавляются автоматически.",
-    tags: ["Лицо сверху/снизу", "Ручной ROI мышкой", "Караоке-субтитры", "Прямой эфир"],
-    specs: [
-      ["Раскладка", "band / band_top + ROI"],
-      ["Длительность", "20–45 сек"],
-      ["Субтитры", "Whisper + караоке"],
-      ["Результат", "MP4 1080×1920 + теги"]
-    ]
+    topBg: "linear-gradient(155deg,#1e293b,#0f172a)", topText: "🎬 Фильм / Игра",
+    botBg: "rgba(34,211,238,.28)", botText: "🎙 Вебка", split: "65%", tag: "band + ROI мышкой"
   },
   movie: {
-    title: "Фильмы, сериалы и трейлеры",
-    desc: "Автоматически срезает чёрные киношные поля сверху и снизу до кадрирования. Поддерживает внешний русский дубляж (.ac3/.mka) со сдвигом по секундам и вшитые субтитры.",
-    tags: ["Автообрезка полос", "Дубляж .ac3/.mka", "Размытый фон / кроп", "Пакетный рендер"],
-    specs: [
-      ["Чёрные поля", "ffmpeg cropdetect"],
-      ["Озвучка", "Внешний дубляж / дорожка"],
-      ["Длительность", "30–60 сек"],
-      ["Формат", "9:16 или 4:5"]
-    ]
+    topBg: "linear-gradient(155deg,#312e81,#0f172a)", topText: "🎬 Кино без полос",
+    botBg: "rgba(99,102,241,.25)", botText: "🎧 Дубляж .ac3", split: "100%", tag: "cropdetect + 9:16"
   },
   action: {
-    title: "Аниме, геймплей и динамичные петли",
-    desc: "Режим «Экшен / без речи» находит яркие сцены по движению в кадре и звуковым пикам, пропуская распознавание речи. Готовые ролики легко выгружаются в бесшовный цикл WebM без звука или GIF.",
-    tags: ["Экшен без Whisper", "Нарезки 5–15 сек", "Бесшовный loop WebM", "Автообрезка полос"],
-    specs: [
-      ["Поиск сцен", "Движение + аудиопики"],
-      ["Длительность", "5–15 сек"],
-      ["Экспорт", "WebM loop (mute) / GIF"],
-      ["Субтитры", "Опционально"]
-    ]
+    topBg: "linear-gradient(155deg,#be123c,#1e1b4b)", topText: "⚡ Экшен 5–15 с",
+    botBg: "", botText: "", split: "100%", tag: "WebM loop · без речи"
   },
   youtube: {
-    title: "YouTube-выпуски, интервью и очереди",
-    desc: "Усиливает поиск моментов за счёт графика пересмотров YouTube Heatmap. При желании подключается нейросеть по смыслу и настроению (включая свободные теги), а очередь берет до 20 ссылок сразу.",
-    tags: ["YouTube Heatmap", "ИИ-отбор моментов", "Очередь до 20 ссылок", "Быстрый отсмотр"],
-    specs: [
-      ["Отбор", "Речь + Heatmap / ИИ"],
-      ["Пакет", "До 20 URL или файлов"],
-      ["Реклама", "Баннеры / футажи GIF"],
-      ["Экспорт", "MP4 / ASS / SRT / ZIP"]
-    ]
+    topBg: "linear-gradient(155deg,#1d4ed8,#0e7490)", topText: "🔥 Пик Heatmap",
+    botBg: "", botText: "", split: "100%", tag: "ИИ-теги + субтитры"
   }
 };
 
-const GALLERY = {
-  home: {
-    src: "screenshots/vertcut-home.png",
-    title: "Главный экран",
-    desc: "Профили в 1 клик, пользовательские пресеты, пакет ссылок, тёмная/светлая тема и датчики GPU/ENC"
-  },
-  results: {
-    src: "screenshots/vertcut-results.png",
-    title: "Готовые клипы",
-    desc: "Основной #тег на карточке, пакетный выбор, клавиатурный отсмотр и скачивание MP4 / WebM / GIF / ASS / SRT"
-  },
-  editor: {
-    src: "screenshots/vertcut-editor.png",
-    title: "Редактор клипа",
-    desc: "Живой макет 9:16 слева, вкладки настроек, автообрезка полос и разметка вебки/фильма мышкой"
-  }
-};
-
-function renderScenario(key) {
-  const s = SCENARIOS[key] || SCENARIOS.stream;
-  document.getElementById("scBody").innerHTML = `
-    <div class="sc-info">
-      <h3>${s.title}</h3>
-      <p>${s.desc}</p>
-      <div class="sc-tags">${s.tags.map((t) => `<span>${t}</span>`).join("")}</div>
+function renderMode(k) {
+  const m = MODES[k] || MODES.stream;
+  const bot = m.botText
+    ? `<div style="height:${m.split === '65%' ? '35%' : '26%'};background:${m.botBg};display:grid;place-items:center;font:700 11px Inter,sans-serif;color:#e0f2fe;border-top:2px solid rgba(255,255,255,.18)">${m.botText}</div>`
+    : "";
+  document.getElementById("mStage").innerHTML = `
+    <div class="m-phone" style="background:${m.topBg}">
+      <div style="flex:1;display:grid;place-items:center;font:700 12px Inter,sans-serif;color:#f8fafc;text-align:center;padding:8px">${m.topText}</div>
+      ${bot}
     </div>
-    <div class="sc-card">
-      ${s.specs.map(([k, v]) => `<div class="sc-card-row"><span>${k}</span><b>${v}</b></div>`).join("")}
-    </div>`;
+    <div class="m-tag">${m.tag}</div>`;
 }
 
-document.getElementById("scTabs").addEventListener("click", (e) => {
-  const btn = e.target.closest("[data-sc]");
-  if (!btn) return;
-  document.querySelectorAll("#scTabs .sc-tab").forEach((b) => b.classList.toggle("active", b === btn));
-  renderScenario(btn.dataset.sc);
+document.getElementById("modePills").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-mode]");
+  if (!b) return;
+  document.querySelectorAll("#modePills .m-btn").forEach((x) => x.classList.toggle("active", x === b));
+  renderMode(b.dataset.mode);
 });
-renderScenario("stream");
+renderMode("stream");
 
+const GAL = {
+  home: "screenshots/vertcut-home.png",
+  results: "screenshots/vertcut-results.png",
+  editor: "screenshots/vertcut-editor.png"
+};
 document.getElementById("galTabs").addEventListener("click", (e) => {
-  const btn = e.target.closest("[data-gal]");
-  if (!btn) return;
-  const g = GALLERY[btn.dataset.gal];
-  if (!g) return;
-  document.querySelectorAll("#galTabs .gal-tab").forEach((b) => b.classList.toggle("active", b === btn));
-  document.getElementById("galImg").src = g.src;
-  document.getElementById("galImg").alt = g.title;
-  document.getElementById("galTitle").textContent = g.title;
-  document.getElementById("galDesc").textContent = g.desc;
+  const b = e.target.closest("[data-gal]");
+  if (!b || !GAL[b.dataset.gal]) return;
+  document.querySelectorAll("#galTabs .gal-tab").forEach((x) => x.classList.toggle("active", x === b));
+  document.getElementById("galImg").src = GAL[b.dataset.gal];
 });
 
 document.getElementById("themeToggle").addEventListener("click", () => {
@@ -758,6 +596,19 @@ document.getElementById("themeToggle").addEventListener("click", () => {
   document.documentElement.dataset.theme = next;
   try { localStorage.setItem("vertcut.docs.theme", next); } catch (e) {}
 });
+
+document.querySelectorAll("[data-copy]").forEach((btn) => btn.addEventListener("click", () => {
+  navigator.clipboard?.writeText(btn.dataset.copy).then(() => {
+    const prev = btn.textContent;
+    btn.textContent = "Готово";
+    setTimeout(() => { btn.textContent = prev; }, 1200);
+  }).catch(() => {});
+}));
+
+const io = new IntersectionObserver((entries) => {
+  entries.forEach((en) => { if (en.isIntersecting) en.target.classList.add("in"); });
+}, { threshold: 0.12 });
+document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
 </script>
 </body>
 </html>
