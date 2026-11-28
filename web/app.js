@@ -287,6 +287,7 @@ function audioTrackLabel(track) {
 }
 
 const DUR_PRESETS = {
+  "5-15": { min: 5, max: 15, target: 9, label: "5–15 сек" },
   "15-30": { min: 15, max: 30, target: 22, label: "15–30 сек" },
   "20-45": { min: 20, max: 45, target: 32, label: "20–45 сек" },
   "30-60": { min: 30, max: 60, target: 42, label: "30–60 сек" },
@@ -295,6 +296,29 @@ const DUR_PRESETS = {
   "120-180": { min: 120, max: 180, target: 150, label: "2–3 мин" },
   "61-90": { min: 61, max: 90, target: 75, label: "61–90 сек" }
 };
+
+const WORKFLOW_PROFILES = [
+  {
+    key: "stream",
+    label: "Стрим / Реакция",
+    opts: { dur: "20-45", select: "smart", aspect: "9:16", mode: "auto", layout: "band", subtitles: true, showHook: true, autoTrimBars: false }
+  },
+  {
+    key: "movie",
+    label: "Фильм / Сериал",
+    opts: { dur: "30-60", select: "smart", aspect: "9:16", mode: "blur", layout: "", subtitles: true, showHook: false, autoTrimBars: true }
+  },
+  {
+    key: "redgifs",
+    label: "Аниме → RedGIFs",
+    opts: { dur: "5-15", select: "action", aspect: "9:16", mode: "crop", layout: "", subtitles: false, showHook: false, exportSubs: false, autoTrimBars: true }
+  },
+  {
+    key: "youtube",
+    label: "YouTube с субтитрами",
+    opts: { dur: "20-45", select: "smart", aspect: "9:16", mode: "auto", layout: "", subtitles: true, showHook: true, autoTrimBars: false }
+  }
+];
 
 const PLATFORM_ZONES = {
   universal: { top: 200, bottom: 484 },
@@ -446,7 +470,7 @@ function applyTheme(mode) {
   localStorage.setItem(THEME_KEY, theme);
   document.documentElement.dataset.theme = theme;
   const link = document.getElementById("themeCss");
-  if (link) link.href = theme === "light" ? "/static/styles-light.css?v=3" : "/static/styles.css?v=24";
+  if (link) link.href = theme === "light" ? "/static/styles-light.css?v=11" : "/static/styles.css?v=33";
   const label = document.getElementById("themeLabel");
   if (label) label.textContent = theme === "light" ? "Тёмная тема" : "Светлая тема";
   $$('input[name="wzTheme"]').forEach((el) => { el.checked = el.value === theme; });
@@ -490,6 +514,9 @@ const state = {
   pendingFile: null,
   pendingSubs: null,
   subsToTemplate: false,
+  selectedClips: new Set(),
+  customPresets: [],
+  activeProfile: "",
   clipView: { mood: "any", type: "any", sort: "chrono" },
   opts: {
     count: 0,
@@ -538,6 +565,9 @@ const state = {
     adhdBottomVolume: 0,
     platform: "universal",
     layout: "",
+    autoTrimBars: false,
+    facecamRect: "",
+    contentRect: "",
     cookies: "",
     fontTarget: "#fontSelect"
   }
@@ -642,6 +672,20 @@ function heroHTML() {
     <h1 class="hero-title">Одно видео —<br><span class="grad">десятки вирусных клипов</span></h1>
     <p class="hero-sub">Вставьте ссылку на YouTube, Twitch, TikTok, Instagram, VK или файл. Приложение найдёт самые цепляющие моменты, обрежет их в вертикаль с умным кадрированием по лицу, наложит субтитры с подсветкой слов и отрендерит готовые ролики.</p>
 
+    <div class="profiles-bar" id="profilesBar">
+      <div class="profiles-head">
+        <span>Быстрый старт под задачу</span>
+        <button type="button" class="link-btn" id="savePresetBtn">+ сохранить свой пресет</button>
+      </div>
+      <div class="profiles-grid">
+        ${WORKFLOW_PROFILES.map((p) => `<button type="button" class="profile-chip ${state.activeProfile === p.key ? "active" : ""}" data-profile="${p.key}">${p.label}</button>`).join("")}
+        ${(state.customPresets || []).map((p) => `<span class="profile-chip ${state.activeProfile === "custom:" + p.id ? "active" : ""}" data-custom-preset="${esc(p.id)}">
+          <button type="button" style="background:none;border:0;color:inherit;font:inherit;padding:0;cursor:pointer" data-apply-preset="${esc(p.id)}">${esc(p.name)}</button>
+          <button type="button" class="profile-del" data-del-preset="${esc(p.id)}" title="Удалить пресет">×</button>
+        </span>`).join("")}
+      </div>
+    </div>
+
     <div class="url-box">
       <input id="urlInput" type="text" placeholder="https://youtube.com/watch?v=… или https://twitch.tv/videos/…" autocomplete="off" spellcheck="false" />
       <button class="btn-primary" id="startBtn">${wizard ? "Далее" : "Сделать нарезки"}</button>
@@ -649,7 +693,9 @@ function heroHTML() {
     <div class="upload-row">
       <span>или</span>
       <button class="link-btn" id="uploadBtn">загрузите видеофайлом</button>
-      <span>· mp4, mov, webm · длинные подкасты и интервью</span>
+      <span>·</span>
+      <button class="link-btn" id="batchUrlsBtn">пакет ссылок</button>
+      <span>· mp4, mov, webm</span>
       <span id="pendingFile" class="pending-file hidden"></span>
       <span>·</span>
       <button class="link-btn" id="subsBtn">приложите субтитры</button>
@@ -680,6 +726,7 @@ function heroHTML() {
         </div>
         <div class="seg" data-group="select">
           <button data-val="smart" class="${o.select === "smart" ? "active" : ""}">Умные моменты</button>
+          <button data-val="action" class="${o.select === "action" ? "active" : ""}">Экшен / без речи</button>
           <button data-val="even" class="${o.select === "even" ? "active" : ""}">Просто порезать</button>
         </div>
       </div>
@@ -785,6 +832,10 @@ function heroHTML() {
           <button data-val="band_top" class="${o.layout === "band_top" ? "active" : ""}">Лицо сверху</button>
           <button data-val="adhd" class="${o.layout === "adhd" ? "active" : ""}">Сплит-скрин</button>
         </div>
+        <label class="toggle" style="margin-top:8px" title="Автоматически срезает чёрные полосы по краям фильмов и аниме">
+          <input type="checkbox" id="autoTrimBarsToggle" ${o.autoTrimBars ? "checked" : ""}/>
+          <span class="track"></span><span>Убирать чёрные полосы</span>
+        </label>
       </div>
       <div class="opt wide adhd-block ${o.layout === "adhd" ? "" : "hidden"}" id="adhdBlock">
         <span class="opt-head">${optIcon("frame", "ico-cyan")}<span class="opt-label">СДВГ-композиция</span></span>
@@ -1238,6 +1289,37 @@ function bindHero() {
     const btn = $("#startBtn");
     if (btn) btn.textContent = "Сделать нарезки";
   });
+  const autoTrimToggle = $("#autoTrimBarsToggle");
+  if (autoTrimToggle) autoTrimToggle.addEventListener("change", () => {
+    state.opts.autoTrimBars = autoTrimToggle.checked;
+  });
+  const batchUrlsBtn = $("#batchUrlsBtn");
+  if (batchUrlsBtn) batchUrlsBtn.addEventListener("click", openBatchUrlsModal);
+  const savePresetBtn = $("#savePresetBtn");
+  if (savePresetBtn) savePresetBtn.addEventListener("click", saveCurrentPreset);
+  const profilesBar = $("#profilesBar");
+  if (profilesBar) profilesBar.addEventListener("click", async (ev) => {
+    const profBtn = ev.target.closest("[data-profile]");
+    if (profBtn) {
+      applyBuiltInProfile(profBtn.dataset.profile);
+      return;
+    }
+    const delBtn = ev.target.closest("[data-del-preset]");
+    if (delBtn) {
+      try {
+        const res = await api(`/api/presets/${encodeURIComponent(delBtn.dataset.delPreset)}`, { method: "DELETE" });
+        state.customPresets = res.presets || [];
+        renderMain(true);
+        toast("Пресет удалён");
+      } catch (err) { toast(err.message, "err"); }
+      return;
+    }
+    const appBtn = ev.target.closest("[data-apply-preset]");
+    if (appBtn) {
+      const p = (state.customPresets || []).find((x) => x.id === appBtn.dataset.applyPreset);
+      if (p) applyServerPreset(p);
+    }
+  });
   const uploadBtn = $("#uploadBtn");
   if (uploadBtn) uploadBtn.addEventListener("click", () => $("#fileInput").click());
   const subsBtn = $("#subsBtn");
@@ -1331,6 +1413,9 @@ function heroOptions() {
     adhd_bottom_volume: state.opts.adhdBottomVolume,
     platform: state.opts.platform,
     layout: state.opts.layout,
+    auto_trim_bars: Boolean(state.opts.autoTrimBars),
+    facecam_rect: state.opts.facecamRect || "",
+    content_rect: state.opts.contentRect || "",
     cookies_browser: state.opts.cookies,
     language: "auto",
     audio_track: -1,
@@ -1564,6 +1649,7 @@ function openProject(id) {
     state.current = id;
     state.detail = null;
     state.mainKey = "";
+    state.selectedClips = new Set();
     state.clipView = { mood: "any", type: "any", sort: "chrono" };
     history.replaceState(null, "", "#" + id);
   }
@@ -1855,7 +1941,7 @@ function clipsGridHTML() {
       ? `<span class="mood-tag" title="Настроение момента">${esc(moodLabel)}</span>` : "";
     const mainTag = clipMainTag(c);
     const mainTagLine = mainTag
-      ? `<div class="clip-main-tag" title="Основной тег клипа"><span>Тег:</span> #${esc(mainTag)}</div>` : "";
+      ? `<div class="clip-main-tag" title="Основной тег клипа"><span>Тег:</span> #${esc(mainTag)}<button type="button" class="tag-copy-btn" data-action="copy-tag" data-tag="${esc(mainTag)}">копир.</button></div>` : "";
     const typeTags = (c.settings?.content_types || [])
       .map((k) => TYPE_LABELS[k]).filter(Boolean)
       .map((label) => `<span class="type-tag">${label}</span>`).join("");
@@ -1878,6 +1964,7 @@ function clipsGridHTML() {
     }
     return `<div class="clip-card${wide}" data-clip="${c.id}">
       <div class="clip-media" data-action="edit">
+        <label class="clip-check" title="Выбрать для пакетного действия"><input type="checkbox" data-select-clip="${c.id}" ${state.selectedClips.has(c.id) ? "checked" : ""}/></label>
         <video src="${preview}#t=0.1" ${thumb ? `poster="${thumb}"` : ""} muted loop playsinline preload="metadata"></video>
         <div class="play-hint">${ICONS.play}</div>
         <div class="score-badge ${score >= 70 ? "hot" : ""}" title="Оценка момента по структуре речи, а не прогноз просмотров">⚡ ${score}</div>
@@ -1896,8 +1983,10 @@ function clipsGridHTML() {
           <a class="download-btn" href="/api/clips/${c.id}/download" download data-download-clip="${c.id}" title="Скачать MP4">
             ${ICONS.download}<span>Скачать MP4</span>
           </a>
+          <a class="srt-btn" href="/api/clips/${c.id}/download?format=webm&loop=true&mute=true" download title="WebM петля без звука (RedGIFs)">WebM</a>
+          <a class="srt-btn" href="/api/clips/${c.id}/download?format=gif&loop=true" download title="Анимированная GIF петля">GIF</a>
           <a class="srt-btn" href="/api/clips/${c.id}/subtitles.ass" download title="Скачать субтитры (ASS для монтажа)">ASS</a>
-                <a class="srt-btn" href="/api/clips/${c.id}/subtitles.srt" download title="Скачать субтитры (SRT)">SRT</a>
+          <a class="srt-btn" href="/api/clips/${c.id}/subtitles.srt" download title="Скачать субтитры (SRT)">SRT</a>
         </div>
       </div>
     </div>`;
@@ -2067,7 +2156,33 @@ function resultsHTML() {
   ${audioPickHTML(project)}
   ${project.error ? `<div class="error-box">${esc(project.error)}</div>` : ""}
   ${clipFilterHTML()}
+  ${resultsToolbarHTML(ready)}
   <div id="clipsArea">${clipsGridHTML()}</div>`;
+}
+
+function resultsToolbarHTML(ready) {
+  if (!ready || !ready.length) return "";
+  const selCount = ready.filter((c) => state.selectedClips.has(c.id)).length;
+  const batchBar = selCount ? `
+    <div class="batch-bar" id="batchBar">
+      <b>Выбрано: ${selCount}</b>
+      <select id="batchActionPreset">
+        <option value="subs-on">Включить субтитры</option>
+        <option value="subs-off">Убрать субтитры</option>
+        <option value="trim-bars">Убрать чёрные полосы</option>
+        <option value="mode-auto">Умный кроп</option>
+        <option value="mode-blur">Размытый фон</option>
+      </select>
+      <button type="button" class="btn-primary" data-action="batch-apply">Применить к выбранным</button>
+      <button type="button" class="btn-ghost danger" data-action="batch-delete">Удалить выбранные</button>
+      <button type="button" class="btn-ghost" data-action="select-none">Снять выделение</button>
+    </div>` : "";
+  return `
+    <div class="results-toolbar">
+      <button type="button" class="mini-btn" data-action="select-all">Выбрать все (${ready.length})</button>
+      <button type="button" class="mini-btn" data-action="open-review">Быстрый отсмотр (клавиши)</button>
+    </div>
+    ${batchBar}`;
 }
 
 function renderMain(force) {
@@ -2174,7 +2289,16 @@ $("#projectList").addEventListener("click", (e) => {
 
 /* ---------------- Main delegated actions ---------------- */
 
+$("#main").addEventListener("change", (e) => {
+  const cb = e.target.closest("[data-select-clip]");
+  if (!cb) return;
+  if (cb.checked) state.selectedClips.add(cb.dataset.selectClip);
+  else state.selectedClips.delete(cb.dataset.selectClip);
+  renderMain(true);
+});
+
 $("#main").addEventListener("click", async (e) => {
+  if (e.target.closest(".clip-check")) return;
   const projBtn = e.target.closest("[data-project]");
   if (projBtn) { openProject(projBtn.dataset.project); return; }
 
@@ -2330,6 +2454,74 @@ $("#main").addEventListener("click", async (e) => {
       renderSidebar();
       renderMain(true);
       toast("Проект удалён");
+    } catch (err) { toast(err.message, "err"); }
+    return;
+  }
+
+  if (action === "copy-tag") {
+    const tag = actionEl.dataset.tag ? `#${actionEl.dataset.tag}` : "";
+    if (tag) {
+      navigator.clipboard.writeText(tag).then(() => toast(`Тег ${tag} скопирован`))
+        .catch(() => toast("Не удалось скопировать", "err"));
+    }
+    return;
+  }
+
+  if (action === "select-all" && state.detail) {
+    state.detail.clips.filter((c) => c.status === "ready").forEach((c) => state.selectedClips.add(c.id));
+    renderMain(true);
+    return;
+  }
+
+  if (action === "select-none") {
+    state.selectedClips.clear();
+    renderMain(true);
+    return;
+  }
+
+  if (action === "open-review") {
+    openReviewModal();
+    return;
+  }
+
+  if (action === "batch-apply" && state.detail) {
+    const ids = [...state.selectedClips];
+    if (!ids.length) return;
+    const kind = ($("#batchActionPreset") || {}).value || "subs-on";
+    const map = {
+      "subs-on": { subtitles: true },
+      "subs-off": { subtitles: false },
+      "trim-bars": { auto_trim_bars: true },
+      "mode-auto": { mode: "auto" },
+      "mode-blur": { mode: "blur" }
+    };
+    const patch = map[kind];
+    if (!patch) return;
+    try {
+      const res = await api(`/api/projects/${state.detail.project.id}/clips/batch-rerender`, {
+        method: "POST",
+        body: JSON.stringify({ clip_ids: ids, patch })
+      });
+      toast(`Отправлено в перерендер: ${res.queued || 0}`);
+      state.selectedClips.clear();
+      await loadDetail(true);
+      schedulePoll(700);
+    } catch (err) { toast(err.message, "err"); }
+    return;
+  }
+
+  if (action === "batch-delete" && state.detail) {
+    const ids = [...state.selectedClips];
+    if (!ids.length) return;
+    if (!confirm(`Удалить выбранные клипы (${ids.length})?`)) return;
+    try {
+      await api(`/api/projects/${state.detail.project.id}/clips/batch-delete`, {
+        method: "POST",
+        body: JSON.stringify({ clip_ids: ids })
+      });
+      state.selectedClips.clear();
+      toast("Выбранные клипы удалены");
+      await loadDetail(true);
     } catch (err) { toast(err.message, "err"); }
     return;
   }
@@ -3149,11 +3341,25 @@ function openEditor(clipId) {
                   <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
                     <label class="toggle"><input type="checkbox" id="edHflip" ${s.hflip ? "checked" : ""}/><span class="track"></span><span>Зеркало</span></label>
                     <label class="toggle"><input type="checkbox" id="edCutZoom" ${s.cut_zoom ? "checked" : ""}/><span class="track"></span><span>Зум на склейках</span></label>
+                    <label class="toggle"><input type="checkbox" id="edAutoTrimBars" ${s.auto_trim_bars ? "checked" : ""}/><span class="track"></span><span>Убирать чёрные полосы</span></label>
                   </div>
                 </div>
                 <div class="field">
                   <label>Наклон <b id="edTiltVal">${Number(s.tilt || 0)}</b>°</label>
                   <input type="range" id="edTilt" data-schema="tilt" min="0" max="3" step="0.5" value="${Number(s.tilt || 0)}" />
+                </div>
+              </div>
+              <div class="row2">
+                <div class="field">
+                  <label>Область вебки (x,y,w,h)</label>
+                  <input type="text" id="edFacecamRect" placeholder="0.02,0.02,0.22,0.22" value="${esc(s.facecam_rect || "")}" />
+                </div>
+                <div class="field">
+                  <label>Область фильма/игры (x,y,w,h)</label>
+                  <div style="display:flex;gap:6px;align-items:center">
+                    <input type="text" id="edContentRect" placeholder="0.20,0.00,0.80,1.00" value="${esc(s.content_rect || "")}" style="flex:1" />
+                    <button type="button" class="mini-btn" id="edPickRoiBtn">Мышкой</button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -4163,6 +4369,14 @@ function openEditor(clipId) {
   });
   $("#edOffset").addEventListener("input", (e) => { $("#edOffVal").textContent = e.target.value; });
   $("#edTilt").addEventListener("input", (e) => { $("#edTiltVal").textContent = e.target.value; });
+  const edPickRoiBtn = $("#edPickRoiBtn");
+  if (edPickRoiBtn) edPickRoiBtn.addEventListener("click", () => {
+    const imgUrl = `/api/projects/${project.id}/frame.jpg?t=${encodeURIComponent(clip.start || 0)}&w=1280`;
+    openRoiPickerModal(imgUrl, ($("#edFacecamRect") || {}).value || "", ($("#edContentRect") || {}).value || "", (res) => {
+      if ($("#edFacecamRect")) $("#edFacecamRect").value = res.facecam_rect || "";
+      if ($("#edContentRect")) $("#edContentRect").value = res.content_rect || "";
+    });
+  });
   $("#edSpeedR").addEventListener("input", (e) => {
     $("#edSpeedRVal").textContent = Number(e.target.value).toFixed(2);
   });
@@ -4278,6 +4492,9 @@ function openEditor(clipId) {
       hflip: $("#edHflip").checked,
       jump_cuts: $("#edJumpCuts").checked,
       cut_zoom: $("#edCutZoom").checked,
+      auto_trim_bars: $("#edAutoTrimBars") ? $("#edAutoTrimBars").checked : undefined,
+      facecam_rect: $("#edFacecamRect") ? $("#edFacecamRect").value.trim() : undefined,
+      content_rect: $("#edContentRect") ? $("#edContentRect").value.trim() : undefined,
       tilt: Number($("#edTilt").value),
       speed: Number($("#edSpeedR").value),
       pitch: Number($("#edPitch").value),
@@ -4449,9 +4666,11 @@ $("#dubInput").addEventListener("change", (e) => {
 });
 
 $("#fileInput").addEventListener("change", (e) => {
-  const file = e.target.files && e.target.files[0];
+  const files = [...(e.target.files || [])];
   e.target.value = "";
-  uploadFile(file);
+  if (!files.length) return;
+  if (files.length === 1) uploadFile(files[0]);
+  else uploadManyFiles(files);
 });
 
 $("#fontInput").addEventListener("change", (e) => {
@@ -4616,6 +4835,7 @@ window.addEventListener("hashchange", () => {
   await checkHealth();
   checkSystem();
   await loadFontCatalog();
+  await loadUserPresets();
   await loadProjects();
   const hash = location.hash.replace("#", "");
   if (hash && state.projects.some((p) => p.id === hash)) {
@@ -4626,3 +4846,321 @@ window.addEventListener("hashchange", () => {
   setInterval(checkHealth, 20000);
   setInterval(() => { if (!document.hidden) checkSystem(); }, 3000);
 })();
+
+/* ---------------- Профили, пакетные загрузки, быстрый отсмотр и ROI ---------------- */
+
+async function loadUserPresets() {
+  try {
+    const data = await api("/api/presets");
+    state.customPresets = (data && data.presets) || [];
+    if (!state.current && state.mainKey === "hero") renderMain(true);
+  } catch (_) {}
+}
+
+function applyBuiltInProfile(key) {
+  const prof = WORKFLOW_PROFILES.find((p) => p.key === key);
+  if (!prof) return;
+  state.activeProfile = key;
+  Object.assign(state.opts, prof.opts);
+  if (prof.opts.dur) state.opts.count = 0;
+  renderMain(true);
+  toast(`Профиль: ${prof.label}`);
+}
+
+function applyServerPreset(preset) {
+  if (!preset || !preset.options) return;
+  state.activeProfile = "custom:" + preset.id;
+  const o = preset.options;
+  const durEntry = Object.entries(DUR_PRESETS).find(([, v]) =>
+    Number(v.min) === Number(o.min_dur) && Number(v.max) === Number(o.max_dur));
+  Object.assign(state.opts, {
+    dur: durEntry ? durEntry[0] : state.opts.dur,
+    count: Number(o.count ?? state.opts.count),
+    aspect: o.aspect || "9:16",
+    mode: o.mode || "auto",
+    select: o.select || "smart",
+    layout: o.layout || "",
+    subtitles: o.subtitles !== undefined ? Boolean(o.subtitles) : true,
+    showHook: o.show_hook !== undefined ? Boolean(o.show_hook) : true,
+    exportSubs: Boolean(o.export_subs),
+    autoTrimBars: Boolean(o.auto_trim_bars),
+    facecamRect: o.facecam_rect || "",
+    contentRect: o.content_rect || "",
+    platform: o.platform || "universal"
+  });
+  renderMain(true);
+  toast(`Пресет «${preset.name}» применён`);
+}
+
+async function saveCurrentPreset() {
+  const name = prompt("Название пресета:", "Мой пресет");
+  if (!name || !name.trim()) return;
+  try {
+    const res = await api("/api/presets", {
+      method: "POST",
+      body: JSON.stringify({ name: name.trim(), options: heroOptions() })
+    });
+    state.customPresets = res.presets || [];
+    if (res.preset) state.activeProfile = "custom:" + res.preset.id;
+    renderMain(true);
+    toast(`Пресет «${name.trim()}» сохранён`);
+  } catch (err) { toast(err.message, "err"); }
+}
+
+async function uploadManyFiles(files) {
+  toast(`Загружаю ${files.length} файлов в очередь…`);
+  const opts = heroOptions();
+  let ok = 0;
+  for (const file of files) {
+    try {
+      const proj = await api("/api/projects/draft", {
+        method: "POST",
+        body: JSON.stringify({ title: file.name, options: opts })
+      });
+      const form = new FormData();
+      form.append("file", file);
+      await api(`/api/projects/${proj.id}/upload`, { method: "POST", body: form });
+      await api(`/api/projects/${proj.id}/start`, { method: "POST", body: JSON.stringify({ options: opts }) });
+      ok += 1;
+    } catch (err) {
+      toast(`${file.name}: ${err.message}`, "err");
+    }
+  }
+  await loadProjects();
+  if (ok) toast(`Запущено проектов: ${ok} из ${files.length}`);
+}
+
+function openBatchUrlsModal() {
+  $("#modal").innerHTML = `
+    <div class="modal-backdrop" data-close="1"></div>
+    <div class="modal-panel" style="width:min(620px,95vw)">
+      <div class="modal-head">
+        <h3>Пакет ссылок (очередь)</h3>
+        <button class="icon-btn" data-close="1">${ICONS.close}</button>
+      </div>
+      <div class="modal-body" style="display:flex;flex-direction:column;gap:12px">
+        <div class="opt-hint">Вставьте до 20 ссылок (по одной на строке). Все они запустятся по очереди с выбранным сейчас профилем и настройками.</div>
+        <textarea id="batchUrlsInput" rows="7" placeholder="https://youtube.com/watch?v=...\nhttps://www.twitch.tv/videos/..."></textarea>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn-ghost" data-close="1">Отмена</button>
+        <button type="button" class="btn-primary" id="batchUrlsGo">Запустить очередь</button>
+      </div>
+    </div>`;
+  $("#modal").classList.remove("hidden");
+  $("#batchUrlsGo").addEventListener("click", async () => {
+    const raw = ($("#batchUrlsInput") || {}).value || "";
+    const urls = raw.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    if (!urls.length) { toast("Добавьте хотя бы одну ссылку", "err"); return; }
+    const btn = $("#batchUrlsGo");
+    btn.disabled = true;
+    try {
+      const res = await api("/api/projects/batch", {
+        method: "POST",
+        body: JSON.stringify({ urls, options: heroOptions() })
+      });
+      closeModal();
+      await loadProjects();
+      if (res.projects && res.projects[0]) openProject(res.projects[0].id);
+      toast(`Добавлено в очередь: ${(res.projects || []).length}`);
+    } catch (err) {
+      toast(err.message, "err");
+      btn.disabled = false;
+    }
+  });
+}
+
+function openReviewModal(startIdx = 0) {
+  if (!state.detail) return;
+  let clips = filteredClips().filter((c) => c.status === "ready");
+  if (!clips.length) { toast("Нет готовых клипов для отсмотра", "err"); return; }
+  let idx = Math.max(0, Math.min(clips.length - 1, startIdx));
+  const pid = state.detail.project.id;
+
+  const paint = () => {
+    const c = clips[idx];
+    if (!c) { closeModal(); return; }
+    const tag = clipMainTag(c);
+    const preview = c.has_preview ? `/media/${pid}/previews/${c.id}.mp4?v=${Math.round(c.updated_at || 0)}`
+      : `/media/${pid}/clips/clip_${String(c.idx + 1).padStart(2, "0")}.mp4?v=${Math.round(c.updated_at || 0)}`;
+    $("#modal").innerHTML = `
+      <div class="modal-backdrop" data-close="1"></div>
+      <div class="modal-panel review-modal">
+        <div class="modal-head">
+          <h3>Быстрый отсмотр (${idx + 1} / ${clips.length})</h3>
+          <button class="icon-btn" data-close="1">${ICONS.close}</button>
+        </div>
+        <div class="modal-body">
+          <div class="review-stage">
+            <video id="revVideo" class="review-video" src="${preview}" controls autoplay loop playsinline></video>
+            <div class="review-info">
+              <div style="font-size:17px;font-weight:700">${esc(c.title || "Без названия")}</div>
+              <div class="muted">${fmtDur(Math.max(0, (c.end || 0) - (c.start || 0)))} · ⚡ ${Math.round((c.score || 0) * 100)} ${tag ? `· #${esc(tag)}` : ""}</div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:4px">
+                <button type="button" class="mini-btn" id="revPrev">← Предыдущий</button>
+                <button type="button" class="mini-btn" id="revNext">Следующий →</button>
+                <button type="button" class="mini-btn" id="revEdit">Редактор (E)</button>
+                <button type="button" class="btn-ghost danger" id="revDel">Удалить (Del)</button>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px">
+                <a class="download-btn" href="/api/clips/${c.id}/download" download>MP4</a>
+                <a class="srt-btn" href="/api/clips/${c.id}/download?format=webm&loop=true&mute=true" download>WebM петля</a>
+                <a class="srt-btn" href="/api/clips/${c.id}/download?format=gif&loop=true" download>GIF</a>
+              </div>
+              <div class="review-keys">Горячие клавиши: <b>← / →</b> — навигация · <b>Пробел</b> — пауза · <b>E</b> — редактор · <b>Delete / D</b> — удалить клип · <b>Esc</b> — закрыть</div>
+            </div>
+          </div>
+        </div>
+      </div>`;
+    $("#modal").classList.remove("hidden");
+    $("#revPrev").addEventListener("click", () => { idx = (idx - 1 + clips.length) % clips.length; paint(); });
+    $("#revNext").addEventListener("click", () => { idx = (idx + 1) % clips.length; paint(); });
+    $("#revEdit").addEventListener("click", () => { cleanup(); openEditor(c.id); });
+    $("#revDel").addEventListener("click", async () => {
+      try {
+        await api(`/api/clips/${c.id}`, { method: "DELETE" });
+        clips.splice(idx, 1);
+        toast("Клип удалён");
+        await loadDetail(true);
+        if (!clips.length) { cleanup(); closeModal(); }
+        else { idx = Math.min(idx, clips.length - 1); paint(); }
+      } catch (err) { toast(err.message, "err"); }
+    });
+  };
+
+  const onKey = (ev) => {
+    if ($("#modal").classList.contains("hidden") || !$("#revVideo")) { cleanup(); return; }
+    if (ev.key === "ArrowRight") { ev.preventDefault(); $("#revNext")?.click(); }
+    else if (ev.key === "ArrowLeft") { ev.preventDefault(); $("#revPrev")?.click(); }
+    else if (ev.key === " ") {
+      ev.preventDefault();
+      const v = $("#revVideo");
+      if (v) v.paused ? v.play().catch(() => {}) : v.pause();
+    } else if (ev.key === "e" || ev.key === "E" || ev.key === "у" || ev.key === "У") {
+      ev.preventDefault(); $("#revEdit")?.click();
+    } else if (ev.key === "Delete" || ev.key === "d" || ev.key === "D") {
+      ev.preventDefault(); $("#revDel")?.click();
+    } else if (ev.key === "Escape") {
+      cleanup(); closeModal();
+    }
+  };
+  const cleanup = () => document.removeEventListener("keydown", onKey);
+  document.addEventListener("keydown", onKey);
+  paint();
+}
+
+window.openRoiPickerModal = function openRoiPickerModal(imgUrl, initFacecam, initContent, onSave) {
+  let layer = document.getElementById("roiModal");
+  if (!layer) {
+    layer = document.createElement("div");
+    layer.id = "roiModal";
+    layer.className = "modal modal-top hidden";
+    document.body.appendChild(layer);
+  }
+  const parseRect = (s) => {
+    const p = String(s || "").split(",").map(Number);
+    if (p.length !== 4 || p.some((x) => !Number.isFinite(x)) || p[2] < 0.02 || p[3] < 0.02) return null;
+    return { x: p[0], y: p[1], w: p[2], h: p[3] };
+  };
+  const fmtRect = (r) => r ? `${r.x.toFixed(4)},${r.y.toFixed(4)},${r.w.toFixed(4)},${r.h.toFixed(4)}` : "";
+  let fc = parseRect(initFacecam);
+  let ct = parseRect(initContent);
+  let active = "facecam";
+
+  layer.innerHTML = `
+    <div class="modal-backdrop" id="roiBack"></div>
+    <div class="modal-panel" style="width:min(820px,95vw)">
+      <div class="modal-head">
+        <h3>Разметка области на исходном кадре</h3>
+        <button type="button" class="icon-btn" id="roiClose">${ICONS.close}</button>
+      </div>
+      <div class="modal-body" style="display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+          <button type="button" class="mini-btn active" id="roiModeFacecam">Рисовать вебку (голубой)</button>
+          <button type="button" class="mini-btn" id="roiModeContent">Рисовать экран / фильм (красный)</button>
+          <button type="button" class="btn-ghost" id="roiResetBtn" style="margin-left:auto">Сбросить</button>
+        </div>
+        <div class="roi-stage" id="roiStage">
+          <img id="roiImg" src="${imgUrl}" alt="исходный кадр" />
+          <div class="roi-box facecam hidden" id="roiBoxFace">Вебка</div>
+          <div class="roi-box content hidden" id="roiBoxCont">Фильм / Игра</div>
+        </div>
+        <div class="opt-hint">Проведите рамку мышкой по кадру. Пустые поля останутся в автоматическом режиме.</div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn-ghost" id="roiCancel">Отмена</button>
+        <button type="button" class="btn-primary" id="roiApply">Сохранить области</button>
+      </div>
+    </div>`;
+  layer.classList.remove("hidden");
+
+  const img = document.getElementById("roiImg");
+  const stage = document.getElementById("roiStage");
+  const boxF = document.getElementById("roiBoxFace");
+  const boxC = document.getElementById("roiBoxCont");
+
+  const renderBoxes = () => {
+    const ir = img.getBoundingClientRect();
+    const sr = stage.getBoundingClientRect();
+    const ox = ir.left - sr.left;
+    const oy = ir.top - sr.top;
+    const paintBox = (el, r) => {
+      if (!r || !ir.width || !ir.height) { el.classList.add("hidden"); return; }
+      el.classList.remove("hidden");
+      el.style.left = `${ox + r.x * ir.width}px`;
+      el.style.top = `${oy + r.y * ir.height}px`;
+      el.style.width = `${r.w * ir.width}px`;
+      el.style.height = `${r.h * ir.height}px`;
+    };
+    paintBox(boxF, fc);
+    paintBox(boxC, ct);
+  };
+  img.onload = renderBoxes;
+  setTimeout(renderBoxes, 60);
+
+  const setActive = (m) => {
+    active = m;
+    document.getElementById("roiModeFacecam").classList.toggle("active", m === "facecam");
+    document.getElementById("roiModeContent").classList.toggle("active", m === "content");
+  };
+  document.getElementById("roiModeFacecam").addEventListener("click", () => setActive("facecam"));
+  document.getElementById("roiModeContent").addEventListener("click", () => setActive("content"));
+  document.getElementById("roiResetBtn").addEventListener("click", () => { fc = null; ct = null; renderBoxes(); });
+
+  let startPt = null;
+  const relPt = (ev) => {
+    const r = img.getBoundingClientRect();
+    return {
+      x: Math.max(0, Math.min(1, (ev.clientX - r.left) / Math.max(1, r.width))),
+      y: Math.max(0, Math.min(1, (ev.clientY - r.top) / Math.max(1, r.height)))
+    };
+  };
+  stage.addEventListener("pointerdown", (ev) => {
+    ev.preventDefault();
+    startPt = relPt(ev);
+    try { stage.setPointerCapture(ev.pointerId); } catch (_) {}
+  });
+  stage.addEventListener("pointermove", (ev) => {
+    if (!startPt) return;
+    const cur = relPt(ev);
+    const box = {
+      x: Math.min(startPt.x, cur.x),
+      y: Math.min(startPt.y, cur.y),
+      w: Math.max(0.03, Math.abs(cur.x - startPt.x)),
+      h: Math.max(0.03, Math.abs(cur.y - startPt.y))
+    };
+    if (active === "facecam") fc = box;
+    else ct = box;
+    renderBoxes();
+  });
+  stage.addEventListener("pointerup", () => { startPt = null; });
+
+  const hide = () => { layer.classList.add("hidden"); layer.innerHTML = ""; };
+  document.getElementById("roiBack").addEventListener("click", hide);
+  document.getElementById("roiClose").addEventListener("click", hide);
+  document.getElementById("roiCancel").addEventListener("click", hide);
+  document.getElementById("roiApply").addEventListener("click", () => {
+    if (onSave) onSave({ facecam_rect: fmtRect(fc), content_rect: fmtRect(ct) });
+    hide();
+  });
+};

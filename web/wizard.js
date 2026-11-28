@@ -49,6 +49,7 @@
     jump_cuts: false, cut_zoom: false,
     count: 0, min_dur: 15, max_dur: 60, target_dur: 32,
     select: "smart", export_order: "chrono",
+    auto_trim_bars: false, facecam_rect: "", content_rect: "",
     picker: "local", mood_filter: [], type_filter: [], min_score: 0,
     audio_track: -1, audio_lang: "auto", subtitle_track: -1, subtitle_source: "auto",
     asr_profile: "", whisper_model: "",
@@ -332,6 +333,11 @@
               <option value="band_top">Лицо крупно сверху</option>
               <option value="adhd">Сплит-скрин</option>
             </select>
+            <label class="toggle" style="margin-top:8px"><input type="checkbox" id="wzAutoTrimBars" ${wizard.opts.auto_trim_bars ? "checked" : ""}/><span class="track"></span><span>Убирать чёрные полосы</span></label>
+            <div class="wz-actions ${wizard.opts.layout === "band" || wizard.opts.layout === "band_top" ? "" : "hidden"}" id="wzRoiWrap" style="margin-top:8px">
+              <button type="button" class="mini-btn" id="wzPickRoiBtn">Отметить вебку и фильм мышкой</button>
+              <div class="opt-hint" id="wzRoiHint">${wizard.opts.facecam_rect || wizard.opts.content_rect ? "Задана ручная разметка области" : "Пусто — автопоиск вебки"}</div>
+            </div>
           </div>
           <div class="wz-block ${wizard.opts.layout === "adhd" ? "" : "hidden"}" id="wzAdhdBlock"><b>СДВГ-композиция</b>
             <label class="mini-field"><span>Основное видео <b id="wzSplitVal">${Math.round(wizard.opts.split_ratio * 100)}</b>%</span>
@@ -375,8 +381,24 @@
     const updateAdhdBlock = () => {
       const block = $("#wzAdhdBlock");
       if (block) block.classList.toggle("hidden", wizard.opts.layout !== "adhd");
+      const roiWrap = $("#wzRoiWrap");
+      if (roiWrap) roiWrap.classList.toggle("hidden", !["band", "band_top"].includes(wizard.opts.layout));
     };
     updateAdhdBlock();
+    const trimBars = $("#wzAutoTrimBars");
+    if (trimBars) trimBars.addEventListener("change", (e) => { wizard.opts.auto_trim_bars = e.target.checked; });
+    const roiBtn = $("#wzPickRoiBtn");
+    if (roiBtn) roiBtn.addEventListener("click", () => {
+      if (!window.openRoiPickerModal || !wizard.frameUrl) return;
+      window.openRoiPickerModal(wizard.frameUrl, wizard.opts.facecam_rect, wizard.opts.content_rect, (res) => {
+        wizard.opts.facecam_rect = res.facecam_rect || "";
+        wizard.opts.content_rect = res.content_rect || "";
+        const hint = $("#wzRoiHint");
+        if (hint) hint.textContent = (wizard.opts.facecam_rect || wizard.opts.content_rect)
+          ? "Задана ручная разметка области"
+          : "Пусто — автопоиск вебки";
+      });
+    });
     $("#wzLayout").addEventListener("change", (e) => {
       wizard.opts.layout = e.target.value;
       updateAdhdBlock();
@@ -718,6 +740,7 @@
           <div class="field"><label>Что делать</label>
             <select id="wzSelect">
               <option value="smart" ${wizard.opts.select === "smart" ? "selected" : ""}>Умные моменты</option>
+              <option value="action" ${wizard.opts.select === "action" ? "selected" : ""}>Экшен / без речи (аниме, игры)</option>
               <option value="even" ${wizard.opts.select === "even" ? "selected" : ""}>Просто порезать</option>
             </select>
           </div>
