@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>VertCut — стримы, фильмы, YouTube и аниме в вертикальные клипы и RedGIFs</title>
-<meta name="description" content="VertCut — локальный конвейер клипов: стримы и реакции с разметкой вебки, фильмы с дубляжом и автообрезкой полос, аниме в WebM/GIF для RedGIFs, караоке-субтитры и ИИ-отбор моментов.">
-<meta property="og:title" content="VertCut — локальный конвейер клипов для Shorts, Reels, TikTok и RedGIFs">
-<meta property="og:description" content="Стримы и реакции, фильмы с дубляжом, аниме в WebM/GIF, YouTube Heatmap, ИИ-отбор моментов и караоке-субтитры. Всё работает локально.">
+<title>VertCut — стримы, фильмы, YouTube и аниме в вертикальные клипы</title>
+<meta name="description" content="VertCut — локальный конвейер клипов: стримы и реакции с разметкой вебки, фильмы с дубляжом и автообрезкой полос, экшен-нарезки в MP4, WebM и GIF, караоке-субтитры и ИИ-отбор моментов.">
+<meta property="og:title" content="VertCut — локальный конвейер клипов для Shorts, Reels и TikTok">
+<meta property="og:description" content="Стримы и реакции, фильмы с дубляжом, короткие лупы WebM/GIF, YouTube Heatmap, ИИ-отбор моментов и караоке-субтитры. Всё работает локально.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://sulinetz.github.io/vertcut/">
 <meta property="og:image" content="https://sulinetz.github.io/vertcut/screenshots/vertcut-results.png">
@@ -16,23 +16,64 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script>
+(function(){
+  try{
+    var t=localStorage.getItem("vertcut.docs.theme");
+    if(t==="dark"||t==="light") document.documentElement.dataset.theme=t;
+  }catch(e){}
+})();
+</script>
 <style>
+/* Мягкая приглушённая светлая гамма (без ослепляющего #ffffff для комфорта в темноте) */
 :root{
-  --bg:#06080f;
-  --surface:rgba(255,255,255,.038);
-  --surface-strong:rgba(255,255,255,.065);
-  --border:rgba(255,255,255,.085);
-  --border-hi:rgba(125,211,252,.28);
-  --text:#f4f7ff;
-  --muted:#9aa5be;
-  --muted-2:#6e7894;
-  --blue:#3b82f6;
-  --cyan:#22d3ee;
-  --violet:#818cf8;
-  --green:#34d399;
-  --grad:linear-gradient(125deg,#60a5fa 0%,#22d3ee 50%,#a78bfa 100%);
+  --bg:#e6eaf2;
+  --surface:#edf0f7;
+  --surface-elev:#f2f5fa;
+  --surface-deep:#dce2ec;
+  --nav-bg:rgba(235,239,246,.82);
+  --border:rgba(24,33,54,.10);
+  --border-hi:rgba(37,99,235,.32);
+  --text:#192133;
+  --muted:#4c5873;
+  --muted-2:#6c7894;
+  --blue:#2563eb;
+  --cyan:#0284c7;
+  --green:#059669;
+  --grad:linear-gradient(120deg,#2563eb 0%,#0284c7 52%,#6366f1 100%);
+  --pill-bg:rgba(37,99,235,.09);
+  --pill-text:#1e40af;
+  --code-bg:#dde3ee;
+  --code-text:#1e293b;
+  --shadow:0 16px 40px rgba(20,30,52,.07);
+  --shadow-lg:0 28px 68px rgba(15,23,42,.14);
   --ease:cubic-bezier(.22,1,.36,1);
 }
+
+/* Тёмная тема по желанию */
+html[data-theme="dark"]{
+  --bg:#090c14;
+  --surface:rgba(255,255,255,.04);
+  --surface-elev:rgba(255,255,255,.06);
+  --surface-deep:rgba(7,10,18,.78);
+  --nav-bg:rgba(13,17,28,.78);
+  --border:rgba(255,255,255,.09);
+  --border-hi:rgba(125,211,252,.30);
+  --text:#eef2fb;
+  --muted:#9ba6c0;
+  --muted-2:#727d99;
+  --blue:#3b82f6;
+  --cyan:#38bdf8;
+  --green:#34d399;
+  --grad:linear-gradient(125deg,#60a5fa 0%,#22d3ee 52%,#a78bfa 100%);
+  --pill-bg:rgba(56,189,248,.11);
+  --pill-text:#bae6fd;
+  --code-bg:rgba(0,0,0,.44);
+  --code-text:#dbeafe;
+  --shadow:0 18px 44px rgba(0,0,0,.42);
+  --shadow-lg:0 34px 86px rgba(0,0,0,.62);
+}
+
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
 body{
@@ -42,80 +83,90 @@ body{
   font:15.5px/1.6 "Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
   -webkit-font-smoothing:antialiased;
   overflow-x:hidden;
+  transition:background .25s ease,color .25s ease;
 }
 a{color:inherit;text-decoration:none}
 button{font:inherit;color:inherit;cursor:pointer}
 
-/* Ambient lighting without harsh grid noise */
 .ambient{
   position:fixed;inset:0;z-index:-2;pointer-events:none;
   background:
-    radial-gradient(900px 480px at 14% -6%,rgba(59,130,246,.19),transparent 65%),
-    radial-gradient(760px 440px at 88% 12%,rgba(34,211,238,.12),transparent 62%),
-    radial-gradient(880px 540px at 50% 108%,rgba(129,140,248,.13),transparent 64%),
-    #06080f;
+    radial-gradient(900px 500px at 12% -5%,rgba(37,99,235,.10),transparent 62%),
+    radial-gradient(760px 440px at 90% 10%,rgba(14,165,233,.08),transparent 60%),
+    radial-gradient(840px 520px at 50% 108%,rgba(99,102,241,.08),transparent 64%);
+}
+html[data-theme="dark"] .ambient{
+  background:
+    radial-gradient(900px 480px at 14% -6%,rgba(59,130,246,.18),transparent 65%),
+    radial-gradient(760px 440px at 88% 12%,rgba(34,211,238,.11),transparent 62%),
+    radial-gradient(880px 540px at 50% 108%,rgba(129,140,248,.12),transparent 64%);
 }
 
 .wrap{max-width:1160px;margin:0 auto;padding:0 28px}
 
 /* Floating top bar */
-header{
-  position:sticky;top:14px;z-index:30;padding:0 20px;margin-top:14px;
-}
+header{position:sticky;top:14px;z-index:30;padding:0 20px;margin-top:14px}
 .nav-pill{
   max-width:1120px;margin:0 auto;height:58px;padding:0 12px 0 18px;
-  display:flex;align-items:center;gap:22px;
-  border-radius:18px;
-  background:rgba(12,16,28,.72);
-  border:1px solid rgba(255,255,255,.09);
-  backdrop-filter:blur(22px) saturate(150%);
-  box-shadow:0 14px 40px rgba(0,0,0,.42);
+  display:flex;align-items:center;gap:20px;border-radius:18px;
+  background:var(--nav-bg);
+  border:1px solid var(--border);
+  backdrop-filter:blur(20px) saturate(140%);
+  box-shadow:var(--shadow);
 }
 .brand{display:flex;align-items:center;gap:10px;font-weight:750;font-size:17px;letter-spacing:-.02em}
 .mark{
   width:30px;height:30px;border-radius:9px;
-  background:linear-gradient(135deg,#2563eb,#22d3ee);
+  background:linear-gradient(135deg,#2563eb,#0ea5e9);
   display:grid;place-items:center;
-  box-shadow:0 6px 18px rgba(37,99,235,.45);
+  box-shadow:0 6px 16px rgba(37,99,235,.30);
 }
 .mark svg{width:16px;height:16px}
-.nav-links{display:flex;gap:6px;margin-left:10px}
+.nav-links{display:flex;gap:4px;margin-left:8px}
 .nav-links a{
-  padding:7px 12px;border-radius:10px;font-size:13.5px;font-weight:500;color:var(--muted);
+  padding:7px 11px;border-radius:10px;font-size:13.5px;font-weight:500;color:var(--muted);
   transition:color .18s,background .18s;
 }
-.nav-links a:hover{color:#fff;background:rgba(255,255,255,.06)}
+.nav-links a:hover{color:var(--text);background:var(--surface-deep)}
 .nav-cta{margin-left:auto;display:flex;gap:8px;align-items:center}
+
+.theme-btn{
+  width:38px;height:38px;border-radius:10px;display:grid;place-items:center;
+  border:1px solid var(--border);background:var(--surface-elev);color:var(--muted);
+  transition:all .18s;
+}
+.theme-btn:hover{color:var(--text);border-color:var(--border-hi)}
+.theme-btn svg{width:17px;height:17px}
 
 .btn{
   display:inline-flex;align-items:center;justify-content:center;gap:8px;
-  height:40px;padding:0 17px;border-radius:11px;font-weight:600;font-size:13.5px;
-  border:1px solid var(--border);background:rgba(255,255,255,.05);color:#fff;
+  height:39px;padding:0 16px;border-radius:11px;font-weight:600;font-size:13.5px;
+  border:1px solid var(--border);background:var(--surface-elev);color:var(--text);
   transition:transform .2s var(--ease),background .2s,border-color .2s,box-shadow .2s;
   white-space:nowrap;
 }
-.btn:hover{transform:translateY(-1px);background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.2)}
+.btn:hover{transform:translateY(-1px);border-color:var(--border-hi)}
 .btn.lg{height:46px;padding:0 22px;border-radius:13px;font-size:14.5px}
 .btn.primary{
-  background:linear-gradient(120deg,#2563eb 0%,#0ea5e9 55%,#22d3ee 100%);
-  border:0;color:#fff;
-  box-shadow:0 10px 28px rgba(37,99,235,.38),inset 0 1px 0 rgba(255,255,255,.25);
+  background:linear-gradient(125deg,#2563eb 0%,#0284c7 100%);
+  border:0;color:#f8fafc;
+  box-shadow:0 10px 24px rgba(37,99,235,.26);
 }
-.btn.primary:hover{box-shadow:0 14px 36px rgba(34,211,238,.34),inset 0 1px 0 rgba(255,255,255,.32)}
+.btn.primary:hover{box-shadow:0 14px 30px rgba(2,132,199,.32)}
 .btn.ghost{background:transparent;border-color:transparent;color:var(--muted)}
-.btn.ghost:hover{background:rgba(255,255,255,.06);color:#fff}
+.btn.ghost:hover{background:var(--surface-deep);color:var(--text)}
 
 /* Hero */
-.hero{padding:64px 0 42px;text-align:center}
+.hero{padding:62px 0 42px;text-align:center}
 .pill-tag{
   display:inline-flex;align-items:center;gap:9px;
   padding:6px 14px;border-radius:999px;font-size:12.5px;font-weight:600;
-  color:#bae6fd;background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.24);
+  color:var(--pill-text);background:var(--pill-bg);border:1px solid var(--border-hi);
 }
-.pill-tag i{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 10px var(--green)}
+.pill-tag i{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green)}
 h1{
   max-width:860px;margin:20px auto 18px;
-  font-size:clamp(38px,5.2vw,66px);line-height:1.03;letter-spacing:-.045em;font-weight:800;
+  font-size:clamp(36px,5.1vw,62px);line-height:1.05;letter-spacing:-.042em;font-weight:800;
 }
 .grad{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
 .hero-lead{
@@ -130,161 +181,147 @@ h1{
 .hero-meta svg{width:14px;height:14px;color:var(--green)}
 
 /* Hero stage */
-.stage{
-  position:relative;max-width:1040px;margin:46px auto 0;
-  padding-bottom:20px;
-}
-.stage-glow{
-  position:absolute;inset:12% 10% 0;z-index:-1;
-  background:radial-gradient(ellipse at 50% 40%,rgba(59,130,246,.28),rgba(34,211,238,.12) 48%,transparent 75%);
-  filter:blur(42px);
-}
+.stage{position:relative;max-width:1040px;margin:44px auto 0;padding-bottom:18px}
 .win{
-  border-radius:22px;overflow:hidden;
-  border:1px solid rgba(255,255,255,.12);
-  background:#0a0d16;
-  box-shadow:0 36px 90px rgba(0,0,0,.68),0 0 0 1px rgba(255,255,255,.04) inset;
+  border-radius:20px;overflow:hidden;
+  border:1px solid var(--border);
+  background:#0c101b;
+  box-shadow:var(--shadow-lg);
 }
 .win-bar{
   height:36px;padding:0 14px;display:flex;align-items:center;gap:8px;
-  background:rgba(255,255,255,.035);border-bottom:1px solid rgba(255,255,255,.07);
+  background:#141a29;border-bottom:1px solid rgba(255,255,255,.08);
 }
 .dots{display:flex;gap:6px}
-.dots i{width:10px;height:10px;border-radius:50%;background:rgba(255,255,255,.16)}
+.dots i{width:10px;height:10px;border-radius:50%}
 .dots i:first-child{background:#f87171}.dots i:nth-child(2){background:#fbbf24}.dots i:nth-child(3){background:#34d399}
 .win-url{
-  margin:0 auto;font:11.5px "JetBrains Mono",ui-monospace,monospace;color:var(--muted-2);
-  padding:3px 12px;border-radius:7px;background:rgba(255,255,255,.04);
+  margin:0 auto;font:11.5px "JetBrains Mono",ui-monospace,monospace;color:#8e9ab5;
+  padding:3px 12px;border-radius:7px;background:rgba(255,255,255,.05);
 }
 .win img{display:block;width:100%}
 
 .stage-phone{
-  position:absolute;right:-16px;bottom:0;width:210px;
-  border-radius:30px;padding:7px;background:#0f1422;
+  position:absolute;right:-14px;bottom:0;width:205px;
+  border-radius:28px;padding:7px;background:#111726;
   border:1px solid rgba(255,255,255,.18);
-  box-shadow:0 28px 64px rgba(0,0,0,.78);
+  box-shadow:var(--shadow-lg);
   transform:rotate(2deg);
 }
-.stage-phone img{display:block;width:100%;border-radius:23px}
+.stage-phone img{display:block;width:100%;border-radius:22px}
 .stage-chip{
-  position:absolute;left:-14px;bottom:34px;
-  display:flex;align-items:center;gap:10px;padding:11px 15px;border-radius:15px;
-  background:rgba(12,17,30,.88);border:1px solid rgba(255,255,255,.14);
-  backdrop-filter:blur(16px);box-shadow:0 18px 44px rgba(0,0,0,.55);
-  font-size:13px;font-weight:600;
+  position:absolute;left:-12px;bottom:30px;
+  display:flex;align-items:center;gap:10px;padding:10px 15px;border-radius:14px;
+  background:var(--surface-elev);border:1px solid var(--border);
+  box-shadow:var(--shadow);font-size:13px;font-weight:600;color:var(--text);
 }
-.stage-chip i{width:9px;height:9px;border-radius:50%;background:var(--cyan);box-shadow:0 0 12px var(--cyan)}
+.stage-chip i{width:8px;height:8px;border-radius:50%;background:var(--cyan)}
 
-/* Source strip */
-.sources{
-  display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin-top:34px;
-}
+.sources{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin-top:32px}
 .sources span{
-  font-size:12.5px;color:#c3cde4;padding:6px 12px;border-radius:999px;
+  font-size:12.5px;color:var(--muted);padding:6px 12px;border-radius:999px;
   background:var(--surface);border:1px solid var(--border);
 }
 
-/* Section header */
-section{padding:86px 0 0;scroll-margin-top:24px}
-.sec-head{max-width:680px;margin-bottom:34px}
+/* Sections */
+section{padding:84px 0 0;scroll-margin-top:26px}
+.sec-head{max-width:680px;margin-bottom:32px}
 .kicker{
-  display:inline-block;font-size:12px;font-weight:700;letter-spacing:.13em;text-transform:uppercase;
-  color:var(--cyan);margin-bottom:10px;
+  display:inline-block;font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;
+  color:var(--cyan);margin-bottom:8px;
 }
-h2{margin:0 0 12px;font-size:clamp(28px,3.5vw,42px);line-height:1.1;letter-spacing:-.035em;font-weight:780}
+h2{margin:0 0 12px;font-size:clamp(28px,3.4vw,40px);line-height:1.1;letter-spacing:-.032em;font-weight:780}
 .sub{margin:0;color:var(--muted);font-size:16px;line-height:1.6}
 
-/* Interactive scenario switcher */
+/* Scenarios */
 .sc-shell{
-  border-radius:24px;border:1px solid var(--border);
-  background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.02));
-  padding:22px;
+  border-radius:22px;border:1px solid var(--border);
+  background:var(--surface);padding:20px;box-shadow:var(--shadow);
 }
-.sc-tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px}
+.sc-tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
 .sc-tab{
-  padding:10px 16px;border-radius:12px;font-size:13.5px;font-weight:600;
-  background:rgba(255,255,255,.04);border:1px solid var(--border);color:var(--muted);
-  transition:all .2s var(--ease);
+  padding:9px 16px;border-radius:11px;font-size:13.5px;font-weight:600;
+  background:var(--surface-elev);border:1px solid var(--border);color:var(--muted);
+  transition:all .18s var(--ease);
 }
-.sc-tab:hover{color:#fff;background:rgba(255,255,255,.08)}
+.sc-tab:hover{color:var(--text);border-color:var(--border-hi)}
 .sc-tab.active{
-  color:#fff;border-color:var(--border-hi);
-  background:linear-gradient(120deg,rgba(59,130,246,.22),rgba(34,211,238,.16));
-  box-shadow:0 6px 20px rgba(34,211,238,.12);
+  color:#f8fafc;border-color:transparent;
+  background:linear-gradient(125deg,#2563eb,#0284c7);
+  box-shadow:0 6px 18px rgba(37,99,235,.22);
 }
 .sc-body{
-  display:grid;grid-template-columns:1.1fr .9fr;gap:24px;align-items:center;
-  padding:22px;border-radius:18px;background:rgba(6,9,17,.68);border:1px solid rgba(255,255,255,.06);
+  display:grid;grid-template-columns:1.1fr .9fr;gap:22px;align-items:center;
+  padding:22px;border-radius:16px;background:var(--surface-elev);border:1px solid var(--border);
 }
-.sc-info h3{margin:0 0 10px;font-size:22px;letter-spacing:-.02em}
-.sc-info p{margin:0 0 16px;color:var(--muted);font-size:15px}
+.sc-info h3{margin:0 0 10px;font-size:21px;letter-spacing:-.02em}
+.sc-info p{margin:0 0 16px;color:var(--muted);font-size:14.8px}
 .sc-tags{display:flex;flex-wrap:wrap;gap:8px}
 .sc-tags span{
   font-size:12px;font-weight:600;padding:5px 10px;border-radius:8px;
-  background:rgba(59,130,246,.12);border:1px solid rgba(59,130,246,.25);color:#bfdbfe;
+  background:var(--pill-bg);border:1px solid var(--border-hi);color:var(--pill-text);
 }
 .sc-card{
-  border-radius:16px;padding:18px;border:1px solid rgba(255,255,255,.09);
-  background:linear-gradient(160deg,rgba(255,255,255,.055),rgba(255,255,255,.015));
+  border-radius:14px;padding:16px 18px;border:1px solid var(--border);
+  background:var(--surface);
 }
 .sc-card-row{
   display:flex;justify-content:space-between;align-items:center;
-  padding:9px 0;border-bottom:1px solid rgba(255,255,255,.06);font-size:13.5px;
+  padding:9px 0;border-bottom:1px solid var(--border);font-size:13.5px;
 }
 .sc-card-row:last-child{border-bottom:0;padding-bottom:0}
 .sc-card-row span{color:var(--muted)}
-.sc-card-row b{color:#fff;font-weight:600;font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12.5px}
+.sc-card-row b{color:var(--text);font-weight:600;font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12.5px}
 
-/* Bento feature grid */
+/* Bento */
 .bento{display:grid;grid-template-columns:repeat(6,1fr);gap:14px}
 .tile{
-  grid-column:span 2;
-  position:relative;padding:24px;border-radius:20px;
-  background:linear-gradient(180deg,rgba(255,255,255,.048),rgba(255,255,255,.018));
-  border:1px solid var(--border);
-  transition:transform .24s var(--ease),border-color .24s,background .24s;
-  display:flex;flex-direction:column;gap:10px;
+  grid-column:span 2;position:relative;padding:22px 24px;border-radius:20px;
+  background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow);
+  transition:transform .22s var(--ease),border-color .22s,background .22s;
+  display:flex;flex-direction:column;gap:9px;
 }
-.tile.wide{grid-column:span 3;padding:28px}
-.tile:hover{transform:translateY(-3px);border-color:rgba(125,211,252,.28);background:linear-gradient(180deg,rgba(255,255,255,.065),rgba(255,255,255,.024))}
+.tile.wide{grid-column:span 3;padding:26px}
+.tile:hover{transform:translateY(-3px);border-color:var(--border-hi);background:var(--surface-elev)}
 .tile-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .t-ico{
   width:40px;height:40px;border-radius:12px;display:grid;place-items:center;
-  background:rgba(59,130,246,.14);border:1px solid rgba(59,130,246,.28);color:#7dd3fc;
+  background:var(--pill-bg);border:1px solid var(--border-hi);color:var(--blue);
 }
 .t-ico svg{width:20px;height:20px}
 .t-badge{
   font-size:11px;font-weight:650;padding:4px 9px;border-radius:999px;
-  background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.09);color:#cbd5e1;
+  background:var(--surface-deep);border:1px solid var(--border);color:var(--muted);
 }
-.tile h3{margin:4px 0 0;font-size:17px;letter-spacing:-.015em}
+.tile h3{margin:4px 0 0;font-size:16.8px;letter-spacing:-.015em}
 .tile p{margin:0;color:var(--muted);font-size:13.8px;line-height:1.58}
-.tile code{padding:1px 6px;border-radius:5px;background:rgba(255,255,255,.08);color:#e2e8f0;font-size:12px;font-family:"JetBrains Mono",ui-monospace,monospace}
+.tile code{padding:1px 6px;border-radius:5px;background:var(--code-bg);color:var(--code-text);font-size:12px;font-family:"JetBrains Mono",ui-monospace,monospace}
 
-/* Gallery tabs */
-.gal-head{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:24px}
+/* Gallery */
+.gal-head{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:22px}
 .gal-tabs{display:inline-flex;gap:4px;padding:4px;border-radius:13px;background:var(--surface);border:1px solid var(--border)}
 .gal-tab{
   padding:8px 14px;border-radius:9px;font-size:13px;font-weight:600;border:0;
   background:transparent;color:var(--muted);transition:all .18s;
 }
-.gal-tab.active{background:rgba(59,130,246,.24);color:#fff;box-shadow:0 4px 14px rgba(37,99,235,.2)}
+.gal-tab.active{background:linear-gradient(125deg,#2563eb,#0284c7);color:#f8fafc}
 .gal-frame{
-  border-radius:22px;overflow:hidden;border:1px solid var(--border);
-  background:#0a0d16;box-shadow:0 30px 70px rgba(0,0,0,.5);
+  border-radius:20px;overflow:hidden;border:1px solid var(--border);
+  background:#0c101b;box-shadow:var(--shadow-lg);
 }
-.gal-frame img{display:block;width:100%;transition:opacity .2s}
+.gal-frame img{display:block;width:100%}
 .gal-cap{
   display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;
-  padding:14px 20px;border-top:1px solid rgba(255,255,255,.07);font-size:13px;color:var(--muted);
+  padding:14px 20px;background:var(--surface-elev);border-top:1px solid var(--border);
+  font-size:13px;color:var(--muted);
 }
-.gal-cap b{color:#fff}
+.gal-cap b{color:var(--text)}
 
 /* Steps */
 .steps{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;counter-reset:st}
 .step{
   padding:22px 20px;border-radius:18px;border:1px solid var(--border);
-  background:var(--surface);
+  background:var(--surface);box-shadow:var(--shadow);
 }
 .step:before{
   counter-increment:st;content:"0" counter(st);
@@ -297,7 +334,7 @@ h2{margin:0 0 12px;font-size:clamp(28px,3.5vw,42px);line-height:1.1;letter-spaci
 .dl{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
 .dlcard{
   padding:24px;border-radius:20px;border:1px solid var(--border);
-  background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.02));
+  background:var(--surface);box-shadow:var(--shadow);
   display:flex;flex-direction:column;gap:10px;
 }
 .dlcard .os{font-size:11.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--cyan)}
@@ -305,17 +342,17 @@ h2{margin:0 0 12px;font-size:clamp(28px,3.5vw,42px);line-height:1.1;letter-spaci
 .dlcard p{margin:0;color:var(--muted);font-size:13.8px}
 .code{
   margin:8px 0 0;padding:12px 14px;border-radius:11px;
-  background:rgba(0,0,0,.46);border:1px solid rgba(255,255,255,.08);
-  font:12.5px/1.6 "JetBrains Mono",ui-monospace,monospace;color:#dbeafe;
+  background:var(--code-bg);border:1px solid var(--border);
+  font:12.5px/1.6 "JetBrains Mono",ui-monospace,monospace;color:var(--code-text);
   overflow-x:auto;white-space:pre-wrap;
 }
 .dlcard .meta{margin-top:auto;padding-top:14px;display:flex;align-items:center;justify-content:space-between;font-size:12.5px;color:var(--muted-2)}
 .privacy-banner{
   margin-top:16px;padding:15px 18px;border-radius:15px;
-  background:rgba(59,130,246,.08);border:1px solid rgba(56,189,248,.22);
-  color:#cbd5e1;font-size:13.5px;display:flex;align-items:center;gap:12px;
+  background:var(--pill-bg);border:1px solid var(--border-hi);
+  color:var(--muted);font-size:13.5px;display:flex;align-items:center;gap:12px;
 }
-.privacy-banner b{color:#fff}
+.privacy-banner b{color:var(--text)}
 
 /* FAQ */
 .faq{margin-top:26px;display:grid;gap:10px}
@@ -323,7 +360,7 @@ details{
   border-radius:15px;border:1px solid var(--border);background:var(--surface);
   padding:0 18px;transition:border-color .2s;
 }
-details[open]{border-color:rgba(125,211,252,.28)}
+details[open]{border-color:var(--border-hi);background:var(--surface-elev)}
 summary{
   cursor:pointer;padding:16px 0;font-weight:600;font-size:14.8px;list-style:none;
   display:flex;justify-content:space-between;align-items:center;gap:12px;
@@ -332,15 +369,15 @@ summary::-webkit-details-marker{display:none}
 summary:after{content:"+";color:var(--cyan);font-size:18px;font-weight:400}
 details[open] summary:after{content:"−"}
 details p{margin:0 0 16px;color:var(--muted);font-size:13.8px;line-height:1.6}
-details code{padding:1px 6px;border-radius:5px;background:rgba(255,255,255,.08);color:#e2e8f0;font-size:12px}
+details code{padding:1px 6px;border-radius:5px;background:var(--code-bg);color:var(--code-text);font-size:12px}
 
 footer{
-  margin-top:86px;border-top:1px solid rgba(255,255,255,.07);
+  margin-top:84px;border-top:1px solid var(--border);
   padding:32px 0 46px;color:var(--muted-2);font-size:13px;
 }
 .foot{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
 .foot-links{display:flex;gap:18px;color:var(--muted)}
-.foot-links a:hover{color:#fff}
+.foot-links a:hover{color:var(--text)}
 
 @media (max-width:980px){
   .nav-links{display:none}
@@ -379,6 +416,9 @@ footer{
       <a href="#install">Установка</a>
     </nav>
     <div class="nav-cta">
+      <button type="button" class="theme-btn" id="themeToggle" title="Переключить светлую и тёмную тему" aria-label="Переключить тему">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      </button>
       <a class="btn ghost" href="https://github.com/sulinetz/vertcut">GitHub</a>
       <a class="btn primary" href="#install">Установить</a>
     </div>
@@ -388,8 +428,8 @@ footer{
 <main id="top">
   <div class="wrap hero">
     <span class="pill-tag"><i></i> Локальный конвейер · CUDA / NVENC · без облака</span>
-    <h1>Длинные видео —<br><span class="grad">в клипы и RedGIFs</span></h1>
-    <p class="hero-lead">Нарезка стримов, реакций на фильмы, подкастов и аниме. Умный кроп 9:16, ручная разметка вебки, караоке-субтитры, баннеры и экспорт в MP4, WebM и GIF на вашем компьютере.</p>
+    <h1>Длинные видео —<br><span class="grad">в вертикальные клипы</span></h1>
+    <p class="hero-lead">Нарезка стримов, реакций на фильмы, подкастов, YouTube и аниме. Умный кроп 9:16, ручная разметка вебки, караоке-субтитры, баннеры и экспорт в MP4, WebM и GIF на вашем компьютере.</p>
     <div class="hero-actions">
       <a class="btn lg primary" href="#install">Установить VertCut</a>
       <a class="btn lg" href="https://github.com/sulinetz/vertcut">Открыть на GitHub</a>
@@ -401,7 +441,6 @@ footer{
     </div>
 
     <div class="stage">
-      <div class="stage-glow"></div>
       <div class="win">
         <div class="win-bar">
           <div class="dots"><i></i><i></i><i></i></div>
@@ -415,7 +454,7 @@ footer{
 
     <div class="sources">
       <span>YouTube (+ Heatmap)</span><span>Twitch / Kick VOD и эфиры</span>
-      <span>TikTok / Reels / VK</span><span>RedGIFs (WebM/GIF)</span>
+      <span>TikTok / Reels / VK</span><span>Короткие лупы WebM / GIF</span>
       <span>MKV + AC3 дубляж</span><span>Пакет до 20 ссылок</span>
     </div>
   </div>
@@ -431,7 +470,7 @@ footer{
         <div class="sc-tabs" id="scTabs">
           <button type="button" class="sc-tab active" data-sc="stream">Стрим / Реакция</button>
           <button type="button" class="sc-tab" data-sc="movie">Фильм / Сериал</button>
-          <button type="button" class="sc-tab" data-sc="redgifs">Аниме → RedGIFs</button>
+          <button type="button" class="sc-tab" data-sc="action">Аниме и экшен</button>
           <button type="button" class="sc-tab" data-sc="youtube">YouTube и подкасты</button>
         </div>
         <div class="sc-body" id="scBody"></div>
@@ -444,7 +483,7 @@ footer{
       <div class="sec-head">
         <span class="kicker">Возможности</span>
         <h2>Продумано до деталей монтажа</h2>
-        <p class="sub">Собрано под реальные сценарии: от вырезания чёрных полос в аниме до вклейки рекламных футажей и пакетного отсмотра с клавиатуры.</p>
+        <p class="sub">Собрано под реальные задачи: от обрезки чёрных полос в фильмах и аниме до вклейки рекламных футажей и пакетного отсмотра с клавиатуры.</p>
       </div>
       <div class="bento">
         <div class="tile wide">
@@ -453,15 +492,15 @@ footer{
             <span class="t-badge">Стримы и реакции</span>
           </div>
           <h3>Ручная разметка вебки, фильма и СДВГ-сплит</h3>
-          <p>Не даёт автокропу срезать фильм, когда стример смотрит кино: выделите мышкой рамку вебки и окно контента прямо на кадре. Плюс СДВГ сплит-скрин (40–85 %) со своим нижним видео.</p>
+          <p>Не даёт автокропу срезать кино или игру: выделите мышкой рамку вебки и окно контента прямо на исходном кадре. Плюс СДВГ сплит-скрин (40–85 %) со своим нижним видео.</p>
         </div>
         <div class="tile wide">
           <div class="tile-top">
             <div class="t-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></div>
-            <span class="t-badge">RedGIFs и без речи</span>
+            <span class="t-badge">Без речи и петли</span>
           </div>
           <h3>Экшен-режим, Heatmap и экспорт в WebM / GIF</h3>
-          <p>Находит динамику по движению в кадре и громкости даже в клипах без речи (Whisper пропускается) + учитывает пики YouTube Heatmap. Выгружает <code>5–15 с</code> клипы в бесшовную петлю <code>WebM</code> без звука или <code>GIF</code>.</p>
+          <p>Находит динамику по движению в кадре и пикам громкости даже без речи (Whisper пропускается) + учитывает YouTube Heatmap. Выгружает <code>5–15 с</code> ролики в бесшовную петлю <code>WebM</code> без звука или <code>GIF</code>.</p>
         </div>
 
         <div class="tile">
@@ -470,7 +509,7 @@ footer{
             <span class="t-badge">ИИ + локально</span>
           </div>
           <h3>Живые настроения и #теги</h3>
-          <p>Работает локально или через OpenRouter, Polza.ai, DeepSeek и Gemini со своими ключами. Ставит основной <code>#тег</code> под клипом (NSFW-теги поддерживаются).</p>
+          <p>Работает локально или через OpenRouter, Polza.ai, DeepSeek и Gemini со своими ключами. Ставит основной <code>#тег</code> под клипом и даёт фильтр по настроению.</p>
         </div>
 
         <div class="tile">
@@ -596,7 +635,7 @@ python desktop/main.py</pre>
 
       <div class="faq">
         <details><summary>Как нарезать стрим или реакцию на фильм без обрезки экрана?</summary><p>Выберите профиль «Стрим / Реакция» или раскладку «Лицо крупно снизу/сверху». В мастере и редакторе нажмите разметку мышкой и обведите отдельно вебку и отдельно фильм/игру — обе области попадут в вертикальный кадр.</p></details>
-        <details><summary>Как делать короткие петли для RedGIFs без речи?</summary><p>Включите профиль «Аниме → RedGIFs» (режим «Экшен / без речи», длина <code>5–15 сек</code>, автообрезка чёрных полос). Под каждым клипом появятся кнопки выгрузки в бесшовный цикл <code>WebM</code> без звука и <code>GIF</code>.</p></details>
+        <details><summary>Как делать короткие петли WebM или GIF без речи?</summary><p>Включите режим «Экшен / без речи», выберите длину <code>5–15 сек</code> и при необходимости автообрезку чёрных полос. Под каждым готовым клипом появятся кнопки выгрузки в бесшовную петлю <code>WebM</code> без звука и <code>GIF</code>.</p></details>
         <details><summary>Обязательно ли подключать API-ключи нейросетей?</summary><p>Нет. По умолчанию работают офлайн-скоринг речи, детектор экшена по движению/звуку, YouTube Heatmap и локальный Whisper. Свои ключи OpenRouter, Polza.ai, DeepSeek или Gemini нужны только для смыслового ИИ-отбора.</p></details>
         <details><summary>Как перенести папку тяжёлых видеопроектов на другой диск?</summary><p>Задайте переменную окружения <code>VERTCUT_PROJECTS</code> или укажите путь в файле <code>projects_dir.txt</code> рядом с базой приложения (<code>%APPDATA%\VertCut</code> на Windows).</p></details>
       </div>
@@ -639,15 +678,15 @@ const SCENARIOS = {
       ["Формат", "9:16 или 4:5"]
     ]
   },
-  redgifs: {
-    title: "Аниме и экшен-нарезки для RedGIFs",
-    desc: "Режим «Экшен / без речи» находит яркие сцены по движению в кадре и звуковым пикам, пропуская распознавание речи. Готовые ролики выгружаются в бесшовный цикл WebM без звука или GIF.",
+  action: {
+    title: "Аниме, геймплей и динамичные петли",
+    desc: "Режим «Экшен / без речи» находит яркие сцены по движению в кадре и звуковым пикам, пропуская распознавание речи. Готовые ролики легко выгружаются в бесшовный цикл WebM без звука или GIF.",
     tags: ["Экшен без Whisper", "Нарезки 5–15 сек", "Бесшовный loop WebM", "Автообрезка полос"],
     specs: [
       ["Поиск сцен", "Движение + аудиопики"],
       ["Длительность", "5–15 сек"],
       ["Экспорт", "WebM loop (mute) / GIF"],
-      ["Субтитры", "Выключены по умолчанию"]
+      ["Субтитры", "Опционально"]
     ]
   },
   youtube: {
@@ -712,6 +751,12 @@ document.getElementById("galTabs").addEventListener("click", (e) => {
   document.getElementById("galImg").alt = g.title;
   document.getElementById("galTitle").textContent = g.title;
   document.getElementById("galDesc").textContent = g.desc;
+});
+
+document.getElementById("themeToggle").addEventListener("click", () => {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem("vertcut.docs.theme", next); } catch (e) {}
 });
 </script>
 </body>
