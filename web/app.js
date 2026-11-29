@@ -4683,7 +4683,9 @@ document.addEventListener("click", (e) => {
   const link = e.target.closest("a[data-external]");
   if (!link) return;
   e.preventDefault();
-  const url = link.getAttribute("data-external") || "";
+  const ext = (link.getAttribute("data-external") || "").trim();
+  const url = /^https?:\/\//i.test(ext) ? ext : (link.getAttribute("href") || "");
+  if (!url) return;
   const api = window.pywebview && window.pywebview.api;
   if (api && api.open_url) {
     api.open_url(url).catch(() => { try { window.open(url, "_blank", "noopener"); } catch (_) {} });
@@ -4773,6 +4775,7 @@ function ensureCreatorAttribution(brand) {
   }
   link.href = b.url;
   link.setAttribute("data-external", "1");
+  link.target = "_blank";
   link.setAttribute("rel", "noopener");
   link.textContent = `Создал ${b.author} · Telegram`;
 }

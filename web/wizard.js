@@ -170,11 +170,10 @@
       next.textContent = wizard.step === 4 ? "Сделать нарезки" : "Далее";
     }
     if (!project) { body.innerHTML = `<span class="spinner"></span>`; return; }
-    if (wizard.step === 1) body.innerHTML = stepSource(project);
+    if (wizard.step === 1) { body.innerHTML = stepSource(project); bindSource(project); }
     if (wizard.step === 2) { body.innerHTML = stepFrame(project); bindFrame(); loadFrame(); }
     if (wizard.step === 3) { body.innerHTML = stepSubs(project); bindSubs(); }
     if (wizard.step === 4) { body.innerHTML = stepCount(project); bindCount(); }
-    bindSource(project);
     if (window.VCApplySchema) window.VCApplySchema();
   }
 
@@ -227,7 +226,7 @@
         <div class="wz-block"><b>Дубляж</b> ${dub}
           <label class="toggle"><input type="checkbox" id="wzUseDub" ${wizard.opts.external_audio ? "checked" : ""} ${project.dub ? "" : "disabled"}/><span class="track"></span><span>Заменить звук дубляжом</span></label>
           <div class="wz-actions"><button class="link-btn" id="wzDub">подключить дубляж</button>
-          <button class="link-btn" id="wzSubs">приложить субтитры</button>
+          <button class="link-btn" id="wzSubsFileBtn">приложить субтитры</button>
           <button class="link-btn" id="wzMusic">добавить музыку</button></div>
         </div>
       </div>`;
@@ -260,7 +259,7 @@
     if (useDub) useDub.addEventListener("change", () => {
       wizard.opts.external_audio = useDub.checked;
     });
-    const subs = $("#wzSubs");
+    const subs = $("#wzSubsFileBtn");
     if (subs) subs.addEventListener("click", () => $("#wzSubsInput").click());
     const music = $("#wzMusic");
     if (music) music.addEventListener("click", () => $("#wzMusicInput").click());
@@ -994,7 +993,7 @@
                 <span>все настройки одной страницей</span></label>
             </div>
             <div class="field"><label>О программе</label>
-              <div class="opt-hint"><b>FrameShot</b> — локальный нарезчик клипов. Автор: <a href="https://t.me/sulinetz" data-external="1" rel="noopener" style="color:var(--accent-2,#38bdf8);text-decoration:underline">@sulinetz (Telegram)</a>.</div>
+              <div class="opt-hint"><b>FrameShot</b> — локальный нарезчик клипов. Автор: <a href="https://t.me/sulinetz" data-external="1" target="_blank" rel="noopener" style="color:var(--accent-2,#38bdf8);text-decoration:underline">@sulinetz (Telegram)</a>.</div>
             </div>
             </div>
             <div class="opt-hint">Остальные вкладки появятся позже — место под них уже готово.</div>

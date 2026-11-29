@@ -55,3 +55,16 @@ def test_wizard_frame_style_applies_to_video_not_subtitles():
     assert '$("#wzCap")' not in fn_body
 
 
+def test_wizard_subs_toggle_does_not_open_file_dialog():
+    text = _wizard_source()
+    # Шаг 1 использует отдельную кнопку wzSubsFileBtn, а bindSource привязывается только на шаге 1,
+    # иначе на шаге 3 клик по чекбоксу #wzSubs открывал бы диалог выбора субтитров.
+    assert 'id="wzSubsFileBtn"' in text
+    assert text.count('id="wzSubs"') == 1
+    r_start = text.index("function render()")
+    r_end = text.index("const progress =", r_start)
+    render_body = text[r_start:r_end]
+    assert "if (wizard.step === 1) { body.innerHTML = stepSource(project); bindSource(project); }" in render_body
+    assert "\n    bindSource(project);" not in render_body
+
+

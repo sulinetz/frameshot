@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from fastapi.testclient import TestClient
@@ -33,6 +34,10 @@ class BrandIntegrityTest(unittest.TestCase):
             self.assertEqual(brand["app"], "FrameShot")
             self.assertEqual(brand["author"], "@sulinetz")
             self.assertEqual(brand["url"], "https://t.me/sulinetz")
+
+    def test_external_links_fallback_to_href_when_flag_is_one(self):
+        app_js = (Path(__file__).resolve().parents[1] / "web" / "app.js").read_text(encoding="utf-8")
+        self.assertIn('/^https?:\\/\\//i.test(ext) ? ext : (link.getAttribute("href") || "")', app_js)
 
 
 if __name__ == "__main__":
