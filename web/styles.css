@@ -1,6 +1,7 @@
 /* VertCut — iOS-style dark glass UI с градиентом бренда */
 
 :root {
+  color-scheme: dark;
   --bg: #050507;
   --bg-soft: #0b0b10;
   --material: rgba(30, 30, 36, 0.72);
@@ -686,9 +687,11 @@ h1.hero-title {
 .mini-field.grow { flex: 1 1 190px; }
 .substyle > .mini-field { flex: 0 1 186px; }
 .substyle > .mini-field.grow { flex: 1 1 240px; }
+.substyle > .mini-field.seg-field,
+.substyle > .mini-field:has(> .seg) { flex: 0 0 auto; max-width: 100%; }
 .mini-field > span { display: flex; justify-content: space-between; gap: 8px; font-weight: 500; }
 .mini-field b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
-.mini-field .seg { width: fit-content; }
+.mini-field .seg { width: fit-content; max-width: 100%; }
 
 select, .mini-field select, .opt select {
   min-width: 0;
@@ -700,13 +703,16 @@ select, .mini-field select, .opt select {
   font-size: 13.5px;
   letter-spacing: -0.01em;
   outline: 0;
-  appearance: none;
   -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
   background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='rgba(235,235,245,0.55)' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 12px center;
   transition: border-color 0.16s, box-shadow 0.16s, background-color 0.16s;
 }
+select::picker-icon { display: none; }
+select::-ms-expand { display: none; }
 select:hover { background-color: rgba(118, 118, 128, 0.22); }
 select:focus { border-color: rgba(59, 130, 246, 0.55); box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.15); }
 select option, select optgroup { background: #16161c; color: var(--text); }
@@ -1190,19 +1196,34 @@ select option, select optgroup { background: #16161c; color: var(--text); }
   text-transform: uppercase;
   color: var(--muted-2);
 }
-.field input[type="text"], .field textarea, .field select, .field input[type="number"] {
+.field input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]),
+.field textarea,
+.field select,
+.modal-body > textarea,
+.mini-field input[type="number"],
+.mini-field input[type="text"],
+.mini-field input[type="password"],
+.mini-field textarea {
   width: 100%;
   padding: 11px 12px;
   border-radius: 12px;
   border: 1px solid transparent;
-  background: var(--grouped);
+  background-color: var(--grouped);
+  color: var(--text);
   font-size: 14px;
   letter-spacing: -0.01em;
   outline: 0;
-  transition: border-color 0.16s, box-shadow 0.16s;
+  transition: border-color 0.16s, box-shadow 0.16s, background-color 0.16s;
 }
-.field textarea { min-height: 66px; resize: vertical; line-height: 1.45; }
-.field input:focus, .field textarea:focus, .field select:focus {
+.field select { padding-right: 34px; }
+.field textarea,
+.modal-body > textarea { min-height: 66px; resize: vertical; line-height: 1.45; }
+.field input:focus,
+.field textarea:focus,
+.field select:focus,
+.modal-body > textarea:focus,
+.mini-field input:focus,
+.mini-field textarea:focus {
   border-color: rgba(59, 130, 246, 0.55);
   box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.14);
 }

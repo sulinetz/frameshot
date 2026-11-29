@@ -100,7 +100,7 @@
       <div class="modal-panel wz-panel">
         <div class="modal-head">
           <h3>Настройка нарезки</h3>
-          <button class="icon-btn" data-wz-close>${ICONS.close}</button>
+          <button class="icon-btn" data-wz-close aria-label="Закрыть" title="Закрыть">${ICONS.close}</button>
         </div>
         <div id="wzSteps">${stepper()}</div>
         <div id="wzBody" class="wz-body"><span class="spinner"></span></div>
@@ -871,7 +871,7 @@
     $("#modal").innerHTML = `
       <div class="modal-backdrop" data-wz-close></div>
       <div class="modal-panel settings-panel">
-        <div class="modal-head"><h3>Настройки</h3><button class="icon-btn" data-wz-close>${ICONS.close}</button></div>
+        <div class="modal-head"><h3>Настройки</h3><button class="icon-btn" data-wz-close aria-label="Закрыть" title="Закрыть">${ICONS.close}</button></div>
         <div class="settings-layout">
           <div class="settings-tabs">
             <button class="active" data-tab="frame">Кадр и формат</button>

@@ -470,7 +470,7 @@ function applyTheme(mode) {
   localStorage.setItem(THEME_KEY, theme);
   document.documentElement.dataset.theme = theme;
   const link = document.getElementById("themeCss");
-  if (link) link.href = theme === "light" ? "/static/styles-light.css?v=12" : "/static/styles.css?v=34";
+  if (link) link.href = theme === "light" ? "/static/styles-light.css?v=13" : "/static/styles.css?v=35";
   const label = document.getElementById("themeLabel");
   if (label) label.textContent = theme === "light" ? "Тёмная тема" : "Светлая тема";
   $$('input[name="wzTheme"]').forEach((el) => { el.checked = el.value === theme; });
@@ -937,7 +937,7 @@ function heroHTML() {
             <span>Межстрочный интервал <b id="lineGapVal">${o.lineGap}</b></span>
             <input type="range" id="lineGapRange" data-schema="line_gap" min="0" max="80" step="2" value="${o.lineGap}" />
           </label>
-          <label class="mini-field">
+          <label class="mini-field seg-field">
             <span>Темп</span>
             <div class="seg" data-group="subSpeed">
               ${SUB_SPEEDS.map(([k, label]) => `<button data-val="${k}" class="${o.subSpeed === k ? "active" : ""}">${label}</button>`).join("")}
@@ -1461,7 +1461,7 @@ function askQuality(url) {
     <div class="modal-panel quality-panel">
       <div class="modal-head">
         <h3>Проверка видео</h3>
-        <button class="icon-btn" data-close="probe">${ICONS.close}</button>
+        <button class="icon-btn" data-close="probe" aria-label="Закрыть" title="Закрыть">${ICONS.close}</button>
       </div>
       <div id="qualityBody" class="quality-body">
         <span class="spinner"></span>
@@ -2853,7 +2853,7 @@ function openTemplate(pid) {
     <div class="modal-panel tmpl-panel">
       <div class="modal-head">
         <h3>Настройка субтитров</h3>
-        <button class="icon-btn" data-close="tmpl">${ICONS.close}</button>
+        <button class="icon-btn" data-close="tmpl" aria-label="Закрыть" title="Закрыть">${ICONS.close}</button>
       </div>
       <div class="tmpl-body">
         <div class="tmpl-left">
@@ -3232,7 +3232,7 @@ function openEditor(clipId) {
     <div class="modal-panel editor-modal">
       <div class="modal-head">
         <h3>Редактировать клип</h3>
-        <button class="icon-btn" data-close>${ICONS.close}</button>
+        <button class="icon-btn" data-close aria-label="Закрыть" title="Закрыть">${ICONS.close}</button>
       </div>
       <div class="modal-body editor-body">
         <div class="editor-preview">
@@ -4969,7 +4969,7 @@ function openBatchUrlsModal() {
     <div class="modal-panel" style="width:min(620px,95vw)">
       <div class="modal-head">
         <h3>Пакет ссылок (очередь)</h3>
-        <button class="icon-btn" data-close="1">${ICONS.close}</button>
+        <button class="icon-btn" data-close="1" aria-label="Закрыть" title="Закрыть">${ICONS.close}</button>
       </div>
       <div class="modal-body" style="display:flex;flex-direction:column;gap:12px">
         <div class="opt-hint">Вставьте до 20 ссылок (по одной на строке). Все они запустятся по очереди с выбранным сейчас профилем и настройками.</div>
@@ -5021,7 +5021,7 @@ function openReviewModal(startIdx = 0) {
       <div class="modal-panel review-modal">
         <div class="modal-head">
           <h3>Быстрый отсмотр (${idx + 1} / ${clips.length})</h3>
-          <button class="icon-btn" data-close="1">${ICONS.close}</button>
+          <button class="icon-btn" data-close="1" aria-label="Закрыть" title="Закрыть">${ICONS.close}</button>
         </div>
         <div class="modal-body">
           <div class="review-stage">
@@ -5105,7 +5105,7 @@ window.openRoiPickerModal = function openRoiPickerModal(imgUrl, initFacecam, ini
     <div class="modal-panel" style="width:min(820px,95vw)">
       <div class="modal-head">
         <h3>Разметка области на исходном кадре</h3>
-        <button type="button" class="icon-btn" id="roiClose">${ICONS.close}</button>
+        <button type="button" class="icon-btn" id="roiClose" aria-label="Закрыть" title="Закрыть">${ICONS.close}</button>
       </div>
       <div class="modal-body" style="display:flex;flex-direction:column;gap:12px">
         <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
