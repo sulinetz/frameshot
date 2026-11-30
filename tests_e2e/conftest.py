@@ -1,4 +1,4 @@
-"""Isolated E2E test infrastructure and synthetic media fixtures for VertCut."""
+"""Isolated E2E test infrastructure and synthetic media fixtures for FrameShot."""
 from __future__ import annotations
 
 import json
@@ -93,7 +93,7 @@ def _patch_static_mounts(projects_dir: Path, userfonts_dir: Path) -> List[Tuple[
 
 @pytest.fixture(autouse=True)
 def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """Fully isolate all VertCut paths, DB, caches, and StaticFiles mounts per test."""
+    """Fully isolate all FrameShot paths, DB, caches, and StaticFiles mounts per test."""
     data_dir = tmp_path / "data"
     projects_dir = data_dir / "projects"
     models_dir = data_dir / "models"
