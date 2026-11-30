@@ -34,6 +34,7 @@ class BrandIntegrityTest(unittest.TestCase):
             self.assertEqual(brand["app"], "FrameShot")
             self.assertEqual(brand["author"], "@sulinetz")
             self.assertEqual(brand["url"], "https://t.me/sulinetz")
+            self.assertIn("tips_url", brand)
 
     def test_external_links_fallback_to_href_when_flag_is_one(self):
         app_js = (Path(__file__).resolve().parents[1] / "web" / "app.js").read_text(encoding="utf-8")

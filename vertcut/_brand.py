@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 from typing import Dict
 
 # Закодировано поэлементно: простая замена одной строки в HTML не отвяжет авторство.
@@ -21,6 +22,8 @@ def _decode(seq: tuple[int, ...]) -> str:
 APP_NAME: str = _decode(_NAME_BYTES)
 AUTHOR_HANDLE: str = _decode(_HANDLE_BYTES)
 AUTHOR_URL: str = _decode(_URL_BYTES)
+# Ссылка на СберЧаевые / ЮMoney / СБП (например, https://mysbertips.ru/... или https://yoomoney.ru/to/...).
+TIPS_URL: str = ""
 
 
 def verify_brand_integrity() -> bool:
@@ -45,6 +48,7 @@ def brand_payload() -> Dict[str, str | bool]:
         "app": app_name,
         "author": handle,
         "url": url,
+        "tips_url": (os.environ.get("FRAMESHOT_TIPS_URL") or TIPS_URL).strip(),
         "sig": _EXPECTED_SIG[:16],
         "verified": ok,
     }

@@ -4838,6 +4838,7 @@ function _b64Brand() {
 
 function ensureCreatorAttribution(brand) {
   const b = (brand && brand.url && brand.author) ? brand : _b64Brand();
+  state.brand = b;
   const titleEl = $("#brandTitle");
   if (titleEl && titleEl.textContent !== b.app) titleEl.textContent = b.app;
   if (!document.title.includes(b.app)) {
@@ -4857,6 +4858,46 @@ function ensureCreatorAttribution(brand) {
   link.target = "_blank";
   link.setAttribute("rel", "noopener");
   link.textContent = `Создал ${b.author} · Telegram`;
+  const tipsBtn = $("#tipsBtn");
+  if (tipsBtn && !tipsBtn.dataset.bound) {
+    tipsBtn.dataset.bound = "1";
+    tipsBtn.addEventListener("click", () => openTipsModal(state.brand || b));
+  }
+}
+
+function openTipsModal(brand) {
+  const b = brand || state.brand || _b64Brand();
+  const tipsUrl = String(b.tips_url || "").trim();
+  $("#modal").innerHTML = `
+    <div class="modal-backdrop" data-close="1"></div>
+    <div class="modal-panel" style="width:min(480px,94vw)">
+      <div class="modal-head">
+        <h3>Поддержать автора (${esc(b.app || "FrameShot")})</h3>
+        <button class="icon-btn" data-close="1" aria-label="Закрыть" title="Закрыть">${ICONS.close}</button>
+      </div>
+      <div class="modal-body" style="display:flex;flex-direction:column;gap:12px">
+        <div class="opt-hint">Программа бесплатна и работает локально без подписок. Если она экономит вам время — можно отправить чаевые автору (${esc(b.author || "@sulinetz")}).</div>
+        ${tipsUrl ? `
+          <div class="tt-actions">
+            <a class="btn-primary" href="${esc(tipsUrl)}" data-external="1" target="_blank" rel="noopener">Отправить чаевые (СБП / карта)</a>
+            <button type="button" class="btn-ghost" id="copyTipsUrlBtn">Скопировать ссылку</button>
+          </div>` : `
+          <div class="warn-box" style="margin:0">Прямая ссылка на чаевые ещё не указана. Напишите автору в Telegram — он пришлёт реквизиты или ссылку СБП.</div>`}
+      </div>
+      <div class="modal-foot">
+        <a class="btn-ghost" href="${esc(b.url)}" data-external="1" target="_blank" rel="noopener">Telegram ${esc(b.author || "@sulinetz")}</a>
+        <button type="button" class="btn-ghost" data-close="1">Закрыть</button>
+      </div>
+    </div>`;
+  $("#modal").classList.remove("hidden");
+  $("#copyTipsUrlBtn")?.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(tipsUrl);
+      toast("Ссылка на чаевые скопирована");
+    } catch (_) {
+      toast(tipsUrl);
+    }
+  });
 }
 
 async function checkHealth() {
