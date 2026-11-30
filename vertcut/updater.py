@@ -14,20 +14,31 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
+import subprocess
+import sys
 import threading
 import time
 import urllib.error
 import urllib.request
+import zipfile
+from pathlib import Path
 from typing import Any, Dict, Optional
 
 from ._version import __version__
 from .config import DATA_DIR
 
+ROOT_DIR = Path(__file__).resolve().parent.parent
+
 STATE_FILE = DATA_DIR / "update.json"
-# Локальная сборка VertCut: проверка обновлений выключена, пока не задан
-# собственный источник релизов через VERTCUT_UPDATE_URL.
-DEFAULT_API = os.environ.get("VERTCUT_UPDATE_URL", "").strip()
-RELEASES_PAGE = os.environ.get("VERTCUT_RELEASES_PAGE", "").strip()
+DEFAULT_API = os.environ.get(
+    "VERTCUT_UPDATE_URL",
+    "https://api.github.com/repos/sulinetz/frameshot/releases/latest",
+).strip()
+RELEASES_PAGE = os.environ.get(
+    "VERTCUT_RELEASES_PAGE",
+    "https://github.com/sulinetz/frameshot/releases/latest",
+).strip()
 # Проверяем не чаще, чем раз в 6 часов; форс-запрос — по кнопке.
 TTL_SECONDS = float(os.environ.get("VERTCUT_UPDATE_TTL", str(6 * 3600)))
 TIMEOUT_SECONDS = 5.0
@@ -103,6 +114,12 @@ def _first_line(text: str, limit: int = 120) -> str:
     return ""
 
 
+def _can_apply(state: Dict[str, Any]) -> bool:
+    if getattr(sys, "frozen", False) and sys.platform.startswith("win"):
+        return bool(state.get("asset_url"))
+    return (ROOT_DIR / ".git").exists()
+
+
 def payload() -> Dict[str, Any]:
     """Текущее состояние для интерфейса: без сети и без ожидания."""
     state = _load()
@@ -114,6 +131,9 @@ def payload() -> Dict[str, Any]:
         "available": available,
         "latest": latest,
         "url": state.get("url") or RELEASES_PAGE,
+        "asset_url": state.get("asset_url") or "",
+        "asset_name": state.get("asset_name") or "",
+        "can_apply": available and _can_apply(state),
         "notes": state.get("notes") or "",
         "checked_at": state.get("checked_at"),
         "error": state.get("error"),
@@ -152,10 +172,17 @@ def check(force: bool = False) -> Dict[str, Any]:
             draft = bool(release.get("draft"))
             parsed_current = parse_version(__version__)
             current_is_pre = bool(parsed_current) and parsed_current[3] == 0
+            assets = release.get("assets") or []
+            win_asset = next(
+                (a for a in assets if str(a.get("name") or "").lower().endswith("-windows-x64.zip")),
+                next((a for a in assets if str(a.get("name") or "").lower().endswith(".zip")), None),
+            )
             state.update({
                 "checked_at": time.time(),
                 "latest": None if (draft or (prerelease and not current_is_pre)) else tag or None,
                 "url": release.get("html_url") or RELEASES_PAGE,
+                "asset_url": (win_asset or {}).get("browser_download_url") or "",
+                "asset_name": (win_asset or {}).get("name") or "",
                 "notes": str(release.get("body") or "")[:1200],
                 "error": None,
             })
@@ -185,3 +212,77 @@ def maybe_check_async() -> None:
 
     thread = threading.Thread(target=run, name="update-check", daemon=True)
     thread.start()
+
+
+def apply_update() -> Dict[str, Any]:
+    """Скачивает и применяет обновление (для .exe — ZIP из GitHub Releases, для исходников — git pull)."""
+    info = check(force=True)
+    if not info.get("available"):
+        return {"ok": False, "mode": "none", "message": "Установлена актуальная версия."}
+
+    if not getattr(sys, "frozen", False):
+        if not (ROOT_DIR / ".git").exists():
+            return {"ok": False, "mode": "manual", "url": info.get("url"), "message": "Откройте страницу релиза на GitHub."}
+        proc = subprocess.run(
+            ["git", "pull", "--ff-only"],
+            cwd=str(ROOT_DIR),
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        if proc.returncode != 0:
+            err = (proc.stderr or proc.stdout or "git pull завершился с ошибкой").strip()[:240]
+            return {"ok": False, "mode": "git", "url": info.get("url"), "message": err}
+        return {
+            "ok": True,
+            "mode": "git",
+            "restarting": False,
+            "message": f"Обновление {info.get('latest')} загружено. Перезапустите приложение.",
+        }
+
+    asset_url = str(info.get("asset_url") or "").strip()
+    asset_name = str(info.get("asset_name") or "FrameShot-update.zip").strip()
+    if not sys.platform.startswith("win") or not asset_url:
+        return {"ok": False, "mode": "manual", "url": info.get("url"), "message": "Скачайте обновление со страницы релиза."}
+
+    stage_dir = DATA_DIR / "update_stage"
+    shutil.rmtree(stage_dir, ignore_errors=True)
+    stage_dir.mkdir(parents=True, exist_ok=True)
+    zip_path = stage_dir / asset_name
+    req = urllib.request.Request(asset_url, headers={"User-Agent": f"FrameShot/{__version__}"})
+    with urllib.request.urlopen(req, timeout=180) as resp, zip_path.open("wb") as out:
+        shutil.copyfileobj(resp, out)
+
+    extract_dir = stage_dir / "extracted"
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        zf.extractall(extract_dir)
+
+    exe_candidates = list(extract_dir.rglob("FrameShot.exe"))
+    if not exe_candidates:
+        return {"ok": False, "mode": "manual", "url": info.get("url"), "message": "В архиве не найден FrameShot.exe"}
+
+    src_root = exe_candidates[0].parent
+    app_root = Path(sys.executable).resolve().parent
+    bat_path = stage_dir / "apply_update.bat"
+    bat_content = "\r\n".join([
+        "@echo off",
+        "chcp 65001 >nul",
+        "timeout /t 2 /nobreak >nul",
+        f'robocopy "{src_root}" "{app_root}" /E /IS /IT /R:5 /W:1 >nul',
+        f'start "" "{app_root / "FrameShot.exe"}"',
+        'del "%~f0"',
+    ])
+    bat_path.write_text(bat_content, encoding="utf-8")
+
+    def _launch_and_exit() -> None:
+        time.sleep(0.8)
+        subprocess.Popen(["cmd", "/c", str(bat_path)], creationflags=0x08000000)
+        os._exit(0)
+
+    threading.Thread(target=_launch_and_exit, name="apply-update", daemon=True).start()
+    return {
+        "ok": True,
+        "mode": "exe",
+        "restarting": True,
+        "message": f"Обновление {info.get('latest')} скачано — перезапускаю FrameShot…",
+    }

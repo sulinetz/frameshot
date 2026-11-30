@@ -4938,25 +4938,54 @@ function renderUpdate(data) {
     return;
   }
   const url = data.url || "";
-  if (!url) {
+  if (!url && !data.can_apply) {
     card.hidden = true;
     return;
   }
-  card.href = url;
-  card.setAttribute("data-external", url);
+  state._updateInfo = data;
+  card.href = url || "#";
+  if (data.can_apply) {
+    card.removeAttribute("data-external");
+    card.removeAttribute("target");
+  } else {
+    card.setAttribute("data-external", url);
+    card.target = "_blank";
+  }
   $("#updateTitle").textContent = `Доступна версия ${data.latest}`;
   const note = String(data.notes || "").split("\n").map((l) => l.replace(/^#+\s*/, "").trim()).find(Boolean);
-  $("#updateSub").textContent = note ? note.slice(0, 70) : "Скачать с GitHub";
+  $("#updateSub").textContent = data.can_apply
+    ? (note ? `Нажмите для обновления · ${note.slice(0, 48)}` : "Нажмите, чтобы обновить сейчас")
+    : (note ? note.slice(0, 70) : "Скачать с GitHub");
   card.hidden = false;
   if (localStorage.getItem("vcUpdateSeen") !== data.latest) {
     localStorage.setItem("vcUpdateSeen", data.latest);
-    toast(`Вышла новая версия ${data.latest} — скачать на GitHub`);
+    toast(`Вышла новая версия ${data.latest}`);
   }
 }
 
 function bindUpdateCard() {
   const card = $("#updateCard");
   if (!card) return;
+  card.addEventListener("click", async (e) => {
+    if (e.target.closest("#updateHide")) return;
+    const info = state._updateInfo;
+    if (!info || !info.can_apply) return;
+    e.preventDefault();
+    if (card.dataset.updating === "1") return;
+    card.dataset.updating = "1";
+    $("#updateSub").textContent = "Скачиваю обновление…";
+    try {
+      const res = await api("/api/update/apply", { method: "POST" });
+      toast(res.message || "Обновление применено");
+      if (!res.ok && res.url) window.open(res.url, "_blank", "noopener");
+      if (res.ok && !res.restarting) $("#updateSub").textContent = "Перезапустите приложение";
+    } catch (err) {
+      toast(err.message || "Не удалось обновить", "err");
+      $("#updateSub").textContent = "Нажмите, чтобы попробовать снова";
+    } finally {
+      card.dataset.updating = "0";
+    }
+  });
   const hide = $("#updateHide");
   if (hide) {
     hide.addEventListener("click", (e) => {

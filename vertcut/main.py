@@ -446,6 +446,13 @@ def update_settings(body: UpdateSettingsIn) -> Dict[str, Any]:
     return updater.set_enabled(body.enabled)
 
 
+@app.post("/api/update/apply")
+async def update_apply() -> Dict[str, Any]:
+    from . import updater
+
+    return await run_in_threadpool(updater.apply_update)
+
+
 @app.get("/api/app-settings")
 def app_settings_get() -> Dict[str, Any]:
     """Модели и подсказки по ключам. Сами ключи наружу не отдаются."""
