@@ -23,7 +23,8 @@ APP_NAME: str = _decode(_NAME_BYTES)
 AUTHOR_HANDLE: str = _decode(_HANDLE_BYTES)
 AUTHOR_URL: str = _decode(_URL_BYTES)
 # Ссылка на СберЧаевые / ЮMoney / СБП (например, https://mysbertips.ru/... или https://yoomoney.ru/to/...).
-TIPS_URL: str = ""
+TIPS_URL: str = "https://www.donationalerts.com/gateway/trampoline/dalinkuserpage/474120/url?signature=0e6e2041169c2f895b18cb6fbaf6ff92eadb70971b2bd5bfd89da051e6575420"
+SBER_TIPS_URL: str = "https://www.sberbank.ru/ru/choise_bank?requisiteNumber=79651702017&bankCode=100000000111"
 
 
 def verify_brand_integrity() -> bool:
@@ -49,6 +50,7 @@ def brand_payload() -> Dict[str, str | bool]:
         "author": handle,
         "url": url,
         "tips_url": (os.environ.get("FRAMESHOT_TIPS_URL") or TIPS_URL).strip(),
+        "sber_tips_url": (os.environ.get("FRAMESHOT_SBER_TIPS_URL") or SBER_TIPS_URL).strip(),
         "sig": _EXPECTED_SIG[:16],
         "verified": ok,
     }

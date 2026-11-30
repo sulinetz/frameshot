@@ -470,7 +470,7 @@ function applyTheme(mode) {
   localStorage.setItem(THEME_KEY, theme);
   document.documentElement.dataset.theme = theme;
   const link = document.getElementById("themeCss");
-  if (link) link.href = theme === "light" ? "/static/styles-light.css?v=16" : "/static/styles.css?v=38";
+  if (link) link.href = theme === "light" ? "/static/styles-light.css?v=17" : "/static/styles.css?v=39";
   const label = document.getElementById("themeLabel");
   if (label) label.textContent = theme === "light" ? "Тёмная тема" : "Светлая тема";
   $$('input[name="wzTheme"]').forEach((el) => { el.checked = el.value === theme; });
@@ -4868,21 +4868,30 @@ function ensureCreatorAttribution(brand) {
 function openTipsModal(brand) {
   const b = brand || state.brand || _b64Brand();
   const tipsUrl = String(b.tips_url || "").trim();
+  const sberUrl = String(b.sber_tips_url || "").trim();
   $("#modal").innerHTML = `
     <div class="modal-backdrop" data-close="1"></div>
-    <div class="modal-panel" style="width:min(480px,94vw)">
+    <div class="modal-panel" style="width:min(620px,95vw)">
       <div class="modal-head">
         <h3>Поддержать автора (${esc(b.app || "FrameShot")})</h3>
         <button class="icon-btn" data-close="1" aria-label="Закрыть" title="Закрыть">${ICONS.close}</button>
       </div>
-      <div class="modal-body" style="display:flex;flex-direction:column;gap:12px">
-        <div class="opt-hint">Программа бесплатна и работает локально без подписок. Если она экономит вам время — можно отправить чаевые автору (${esc(b.author || "@sulinetz")}).</div>
-        ${tipsUrl ? `
-          <div class="tt-actions">
-            <a class="btn-primary" href="${esc(tipsUrl)}" data-external="1" target="_blank" rel="noopener">Отправить чаевые (СБП / карта)</a>
-            <button type="button" class="btn-ghost" id="copyTipsUrlBtn">Скопировать ссылку</button>
-          </div>` : `
-          <div class="warn-box" style="margin:0">Прямая ссылка на чаевые ещё не указана. Напишите автору в Telegram — он пришлёт реквизиты или ссылку СБП.</div>`}
+      <div class="modal-body" style="display:flex;flex-direction:column;gap:14px">
+        <div class="opt-hint">Программа бесплатна и работает локально без подписок. Если она экономит вам время — можно отправить чаевые автору (${esc(b.author || "@sulinetz")}) любым удобным способом:</div>
+        <div class="tips-grid">
+          <div class="tips-card">
+            <b>DonationAlerts</b>
+            <span>Карты РФ, СБП и кошельки</span>
+            <div class="tips-qr"><img src="/static/qr-dalink.png?v=1" alt="QR DonationAlerts" /></div>
+            ${tipsUrl ? `<a class="btn-primary" href="${esc(tipsUrl)}" data-external="1" target="_blank" rel="noopener">Открыть DonationAlerts</a>` : ""}
+          </div>
+          <div class="tips-card">
+            <b>Сбер / СБП</b>
+            <span>Прямой перевод по QR или ссылке</span>
+            <div class="tips-qr"><img src="/static/qr-sber.jpg?v=1" alt="QR Сбер" /></div>
+            ${sberUrl ? `<a class="btn-ghost" href="${esc(sberUrl)}" data-external="1" target="_blank" rel="noopener">Открыть в Сбере / СБП</a>` : ""}
+          </div>
+        </div>
       </div>
       <div class="modal-foot">
         <a class="btn-ghost" href="${esc(b.url)}" data-external="1" target="_blank" rel="noopener">Telegram ${esc(b.author || "@sulinetz")}</a>
@@ -4890,14 +4899,6 @@ function openTipsModal(brand) {
       </div>
     </div>`;
   $("#modal").classList.remove("hidden");
-  $("#copyTipsUrlBtn")?.addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(tipsUrl);
-      toast("Ссылка на чаевые скопирована");
-    } catch (_) {
-      toast(tipsUrl);
-    }
-  });
 }
 
 async function checkHealth() {
