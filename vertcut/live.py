@@ -474,6 +474,9 @@ def process_windows(pid: str, opts: Dict[str, Any], stop: threading.Event) -> No
     language: Optional[str] = None
     processed = 0
     failures = 0
+    live_max_clips = max(0, int(opts.get("live_max_clips") or 0))
+    live_window_min = max(0, int(opts.get("live_window_min") or 0))
+    live_min_score = max(0.0, min(1.0, float(opts.get("min_score") or 0.0)))
     try:
         while True:
             duration = _live_duration(pid)
@@ -481,8 +484,19 @@ def process_windows(pid: str, opts: Dict[str, Any], stop: threading.Event) -> No
             if project is None:
                 return
             meta = project.get("meta") or {}
+            ready_count = int(meta.get("live_clips") or 0)
+            if live_max_clips > 0 and ready_count >= live_max_clips:
+                if stop.is_set():
+                    break
+                db.update_project(pid, stage=f"Лимит клипов ({ready_count}/{live_max_clips}) достигнут")
+                time.sleep(5)
+                continue
             last_window = float(meta.get("live_processed") or 0)
-            window = FIRST_WINDOW_SECONDS if last_window <= 0 else WINDOW_SECONDS
+            window = (
+                max(120, min(1800, live_window_min * 60))
+                if live_window_min > 0
+                else (FIRST_WINDOW_SECONDS if last_window <= 0 else WINDOW_SECONDS)
+            )
             remaining = duration - last_window
 
             if stop.is_set():
@@ -537,11 +551,15 @@ def process_windows(pid: str, opts: Dict[str, Any], stop: threading.Event) -> No
                 db.update_project(pid, stage=f"Поиск моментов · окно {label}")
                 found = analyze.find_segments(
                     transcript["segments"], audio, win_end - win_start,
-                    count=int(opts.get("live_count", 3) or 3),
+                    count=max(1, min(10, int(opts.get("live_count", 3) or 3))),
                     min_dur=max(8.0, float(opts.get("min_dur", 15))),
                     max_dur=min(90.0, float(opts.get("max_dur", 60))),
                     target_dur=float(opts.get("target_dur", 30)),
+                    min_score=live_min_score,
                 )
+                if live_max_clips > 0:
+                    quota = max(0, live_max_clips - int((meta.get("live_clips") or 0)))
+                    found = found[:quota]
                 print(f"[live] found={len(found)}", file=sys.stderr)
             except Cancelled:
                 raise

@@ -808,11 +808,7 @@
       const preset = DUR_PRESETS[e.target.value];
       if (!preset) return;
       Object.assign(wizard.opts, { min_dur: preset.min, max_dur: preset.max,
-                                   target_dur: preset.target, count: 0 });
-      const input = $("#wzCount");
-      if (input) input.value = "";
-      $$("#wzCountSeg button").forEach((b) =>
-        b.classList.toggle("active", Number(b.dataset.val) === 0));
+                                   target_dur: preset.target });
     });
     $("#wzSelect").addEventListener("change", (e) => { wizard.opts.select = e.target.value; });
     const asr = $("#wzAsrProfile");

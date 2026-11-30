@@ -1079,7 +1079,11 @@ def find_action_segments(media: Path, duration: float, count: int = 10,
 
     if min_score > 0:
         above = [c for c in candidates if c["score"] >= float(min_score)]
-        candidates = above if above else candidates[:max(1, limit)]
+        if above:
+            candidates = above
+        else:
+            fallback_cap = int(count) if count > 0 else min(limit, 8)
+            candidates = candidates[:max(1, fallback_cap)]
 
     candidates.sort(key=lambda c: c["score"], reverse=True)
     # Разбрасываем пики по таймлайну, чтобы не нарезать всю пачку из одной сцены.

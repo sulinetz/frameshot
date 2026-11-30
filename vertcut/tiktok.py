@@ -415,6 +415,11 @@ def enqueue_project_clips(
     chosen_mode = mode if mode in VALID_MODES else cfg["mode"]
 
     all_clips = [c for c in db.list_clips(project_id) if c.get("status") == "ready" and c.get("path")]
+    export_order = str((project.get("options") or {}).get("export_order") or "chrono").lower()
+    if export_order == "score":
+        all_clips.sort(key=lambda c: (-float(c.get("score") or 0.0), float(c.get("start") or 0.0), int(c.get("idx") or 0)))
+    else:
+        all_clips.sort(key=lambda c: (float(c.get("start") or 0.0), int(c.get("idx") or 0)))
     if clip_ids:
         wanted = set(clip_ids)
         clips = [c for c in all_clips if c["id"] in wanted]

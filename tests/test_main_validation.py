@@ -104,6 +104,28 @@ class ThreadpoolTest(unittest.TestCase):
                 asyncio.run(main._store_upload("p1", upload))
         self.assertIn("fake_probe", seen)
 
+    def test_live_stream_options_are_normalized(self):
+        from vertcut import pipeline
+        opts = pipeline.normalize_options({
+            "live_count": 7,
+            "live_max_clips": 25,
+            "live_window_min": 10,
+            "min_score": 0.65,
+        })
+        self.assertEqual(opts["live_count"], 7)
+        self.assertEqual(opts["live_max_clips"], 25)
+        self.assertEqual(opts["live_window_min"], 10)
+        self.assertEqual(opts["min_score"], 0.65)
+
+        clamped = pipeline.normalize_options({
+            "live_count": 99,
+            "live_max_clips": -5,
+            "live_window_min": 99,
+        })
+        self.assertEqual(clamped["live_count"], 10)
+        self.assertEqual(clamped["live_max_clips"], 0)
+        self.assertEqual(clamped["live_window_min"], 30)
+
 
 if __name__ == "__main__":
     unittest.main()

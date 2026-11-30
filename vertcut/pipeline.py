@@ -102,6 +102,9 @@ DEFAULT_OPTIONS: Dict[str, Any] = {
     "auto_trim_bars": False,
     "facecam_rect": "",
     "content_rect": "",
+    "live_count": 3,
+    "live_max_clips": 0,
+    "live_window_min": 0,
 }
 
 # Единый список настроек, которые попадают в клип. Его используют
@@ -238,6 +241,17 @@ def normalize_options(raw: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     else:
         code = utils.normalize_language(raw_language)
         opts["language"] = code if re.fullmatch(r"[a-z]{2,3}", code or "") else ""
+    for key, default, low, high in (
+        ("live_count", 3, 1, 10),
+        ("live_max_clips", 0, 0, 200),
+        ("live_window_min", 0, 0, 30),
+    ):
+        try:
+            raw_v = opts.get(key)
+            val = default if raw_v is None or raw_v == "" else int(raw_v)
+            opts[key] = max(low, min(high, val))
+        except (TypeError, ValueError):
+            opts[key] = default
     return opts
 
 

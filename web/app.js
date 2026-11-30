@@ -1068,15 +1068,6 @@ function bindHero() {
       $$("button", seg).forEach((b) => b.classList.toggle("active", b === btn));
       syncExamples();
       if (group === "layout") updateAdhdVisibility();
-      if (group === "dur") {
-        // Длительность клипа важнее прежнего числа: иначе 10 клипов
-        // режут трёхминутное видео по 20 секунд.
-        state.opts.count = 0;
-        const ci = $("#countInput");
-        if (ci) ci.value = "";
-        $$('.seg[data-group="count"] button', main).forEach((b) =>
-          b.classList.toggle("active", b.dataset.val === "0"));
-      }
     });
   });
 
@@ -1860,7 +1851,12 @@ function filteredClips() {
   if (view.type && view.type !== "any") {
     clips = clips.filter((c) => (c.settings?.content_types || []).includes(view.type));
   }
-  if (view.sort === "score") clips.sort((a, b) => (b.score || 0) - (a.score || 0));
+  const order = view.sort || (state.detail?.project?.options?.export_order || "chrono");
+  if (order === "score") {
+    clips.sort((a, b) => (b.score || 0) - (a.score || 0) || (a.start || 0) - (b.start || 0));
+  } else {
+    clips.sort((a, b) => (a.start || 0) - (b.start || 0) || (a.idx || 0) - (b.idx || 0));
+  }
   return clips;
 }
 
@@ -2050,6 +2046,35 @@ function streamHomeHTML() {
       <button class="btn-primary" id="streamStartBtn">Записать и нарезать</button>
     </div>
   </section>
+  <div class="tt-card" style="max-width:860px;margin:0 auto 18px">
+    <div class="section-title" style="margin:0"><h3>Параметры нарезки эфира</h3></div>
+    <div class="tt-grid">
+      <label class="mini-field"><span>Клипов за окно (1–10)</span>
+        <input type="number" id="liveCount" min="1" max="10" value="3" />
+      </label>
+      <label class="mini-field"><span>Макс. клипов всего (0 = без лимита)</span>
+        <input type="number" id="liveMaxClips" min="0" max="200" value="0" />
+      </label>
+      <label class="mini-field"><span>Мин. рейтинг момента (%)</span>
+        <input type="number" id="liveMinScore" min="0" max="95" step="5" value="0" />
+      </label>
+      <label class="mini-field"><span>Интервал анализа (мин)</span>
+        <select id="liveWindowMin">
+          <option value="0" selected>Авто (3–5 мин)</option>
+          <option value="3">Каждые 3 мин</option>
+          <option value="5">Каждые 5 мин</option>
+          <option value="10">Каждые 10 мин</option>
+          <option value="15">Каждые 15 мин</option>
+        </select>
+      </label>
+      <label class="mini-field"><span>Мин. длительность (с)</span>
+        <input type="number" id="liveMinDur" min="8" max="60" value="15" />
+      </label>
+      <label class="mini-field"><span>Макс. длительность (с)</span>
+        <input type="number" id="liveMaxDur" min="15" max="90" value="60" />
+      </label>
+    </div>
+  </div>
   <div class="section-title"><h3>Активные записи</h3></div>
   <div class="project-list" id="streamList">${
     streams.length ? streams.map((p) => `
@@ -2251,7 +2276,10 @@ function bindClips() {
           ...(state.detail.project.options || {}),
           export_order: orderSelect.value
         };
-        toast(orderSelect.value === "score" ? "Экспорт: топ моменты" : "Экспорт: по хронологии");
+        if (state.clipView) state.clipView.sort = orderSelect.value;
+        const area = $("#clipsArea");
+        if (area) area.innerHTML = clipsGridHTML();
+        toast(orderSelect.value === "score" ? "Порядок: топ моменты" : "Порядок: по хронологии");
       } catch (err) {
         toast(err.message, "err");
       }
@@ -2534,7 +2562,7 @@ $("#main").addEventListener("click", async (e) => {
   }
 
   if (action === "tiktok-enqueue-all" && state.detail) {
-    const readyIds = (state.detail.clips || []).filter((c) => c.status === "ready").map((c) => c.id);
+    const readyIds = filteredClips().filter((c) => c.status === "ready").map((c) => c.id);
     if (readyIds.length) openTikTokEnqueueModal(state.detail.project, readyIds);
     return;
   }
@@ -4604,8 +4632,17 @@ $("#main").addEventListener("click", async (e) => {
     const input = $("#streamInput");
     const url = (input && input.value || "").trim();
     if (!url) { toast("Вставьте ссылку на эфир", "err"); return; }
+    const streamOpts = {
+      ...heroOptions(),
+      live_count: Number(($("#liveCount") || {}).value || 3),
+      live_max_clips: Number(($("#liveMaxClips") || {}).value || 0),
+      min_score: Math.max(0, Math.min(1, Number(($("#liveMinScore") || {}).value || 0) / 100)),
+      live_window_min: Number(($("#liveWindowMin") || {}).value || 0),
+      min_dur: Number(($("#liveMinDur") || {}).value || 15),
+      max_dur: Number(($("#liveMaxDur") || {}).value || 60),
+    };
     try {
-      const project = await api("/api/streams", { method: "POST", body: JSON.stringify({ url, options: heroOptions() }) });
+      const project = await api("/api/streams", { method: "POST", body: JSON.stringify({ url, options: streamOpts }) });
       await loadProjects();
       openProject(project.id);
     } catch (err) { toast(err.message, "err"); }

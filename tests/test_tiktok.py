@@ -250,6 +250,18 @@ class TikTokModuleTest(unittest.TestCase):
         self.assertNotEqual(updated_j1["scheduled_at"], far_ts)
         self.assertEqual(updated_j2["scheduled_at"], far_ts + 3600)
 
+    def test_enqueue_respects_chronological_order(self):
+        proj = db.create_project("https://example.com/v", options={"export_order": "chrono"}, title="Show S1E1")
+        # idx=0 стоит позже по таймкоду (score выше), idx=1 — раньше (start=10.0)
+        c_late = db.add_clip(proj["id"], 0, 120.0, 140.0, 0.95, "Поздний", "Х1", "Т1", [], {})
+        c_early = db.add_clip(proj["id"], 1, 10.0, 30.0, 0.70, "Ранний", "Х2", "Т2", [], {})
+        db.update_clip(c_late["id"], status="ready", path="/tmp/late.mp4")
+        db.update_clip(c_early["id"], status="ready", path="/tmp/early.mp4")
+
+        res = tiktok.enqueue_project_clips(proj["id"], start_part=1)
+        jobs = sorted(res["jobs"], key=lambda j: j["part_num"])
+        self.assertEqual([j["clip_id"] for j in jobs], [c_early["id"], c_late["id"]])
+
 
 if __name__ == "__main__":
     unittest.main()
