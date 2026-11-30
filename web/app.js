@@ -470,7 +470,7 @@ function applyTheme(mode) {
   localStorage.setItem(THEME_KEY, theme);
   document.documentElement.dataset.theme = theme;
   const link = document.getElementById("themeCss");
-  if (link) link.href = theme === "light" ? "/static/styles-light.css?v=13" : "/static/styles.css?v=35";
+  if (link) link.href = theme === "light" ? "/static/styles-light.css?v=16" : "/static/styles.css?v=38";
   const label = document.getElementById("themeLabel");
   if (label) label.textContent = theme === "light" ? "Тёмная тема" : "Светлая тема";
   $$('input[name="wzTheme"]').forEach((el) => { el.checked = el.value === theme; });
@@ -518,6 +518,8 @@ const state = {
   customPresets: [],
   activeProfile: "",
   clipView: { mood: "any", type: "any", sort: "chrono" },
+  tiktok: null,
+  tiktokPoll: null,
   opts: {
     count: 0,
     dur: "20-45",
@@ -624,9 +626,20 @@ function updateActiveBar() {
 function renderSidebar() {
   const list = $("#projectList");
   if (!state.projects.length) {
-    list.innerHTML = '<div class="hint" style="padding:8px 10px">Пока пусто. Добавьте первую ссылку.</div>';
+    if (list.dataset.renderKey !== "empty") {
+      list.dataset.renderKey = "empty";
+      list.innerHTML = '<div class="hint" style="padding:8px 10px">Пока пусто. Добавьте первую ссылку.</div>';
+    }
     return;
   }
+  const renderKey = `${state.current || ""}|` + state.projects.map((p) =>
+    `${p.id}:${p.status}:${Math.round(p.progress || 0)}:${p.stage || ""}:${p.title || ""}:${p.meta?.clips || ""}`
+  ).join(";");
+  if (list.dataset.renderKey === renderKey) {
+    updateActiveBar();
+    return;
+  }
+  list.dataset.renderKey = renderKey;
   list.innerHTML = state.projects.map((p) => {
     const when = new Date((p.created_at || 0) * 1000).toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
     const active = ["queued", "preparing", "running", "processing"].includes(p.status);
@@ -663,6 +676,7 @@ async function loadProjects() {
 
 function heroHTML() {
   if (state.homeView === "streams") return streamHomeHTML();
+  if (state.homeView === "tiktok") return tiktokHomeHTML();
   const o = state.opts;
   const counts = [5, 10, 20, 30, 50, 0];
   const wizard = wizardInterface();
@@ -1042,6 +1056,7 @@ async function loadAdhdBgs() {
 }
 
 function bindHero() {
+  if (state.homeView === "tiktok") { bindTikTokHome(); return; }
   const main = $("#main");
   $$(".seg", main).forEach((seg) => {
     const group = seg.dataset.group;
@@ -2174,6 +2189,7 @@ function resultsToolbarHTML(ready) {
         <option value="mode-blur">Размытый фон</option>
       </select>
       <button type="button" class="btn-primary" data-action="batch-apply">Применить к выбранным</button>
+      <button type="button" class="mini-btn" data-action="tiktok-enqueue">В очередь TikTok</button>
       <button type="button" class="btn-ghost danger" data-action="batch-delete">Удалить выбранные</button>
       <button type="button" class="btn-ghost" data-action="select-none">Снять выделение</button>
     </div>` : "";
@@ -2181,6 +2197,7 @@ function resultsToolbarHTML(ready) {
     <div class="results-toolbar">
       <button type="button" class="mini-btn" data-action="select-all">Выбрать все (${ready.length})</button>
       <button type="button" class="mini-btn" data-action="open-review">Быстрый отсмотр (клавиши)</button>
+      <button type="button" class="mini-btn" data-action="tiktok-enqueue-all">Все клипы в TikTok</button>
     </div>
     ${batchBar}`;
 }
@@ -2507,6 +2524,18 @@ $("#main").addEventListener("click", async (e) => {
       await loadDetail(true);
       schedulePoll(700);
     } catch (err) { toast(err.message, "err"); }
+    return;
+  }
+
+  if (action === "tiktok-enqueue" && state.detail) {
+    const ids = [...state.selectedClips];
+    if (ids.length) openTikTokEnqueueModal(state.detail.project, ids);
+    return;
+  }
+
+  if (action === "tiktok-enqueue-all" && state.detail) {
+    const readyIds = (state.detail.clips || []).filter((c) => c.status === "ready").map((c) => c.id);
+    if (readyIds.length) openTikTokEnqueueModal(state.detail.project, readyIds);
     return;
   }
 
@@ -4541,6 +4570,7 @@ $("#newBtn").addEventListener("click", () => {
   state.mainKey = "";
   state.homeView = "";
   clearTimeout(state.pollTimer);
+  clearTimeout(state.tiktokPoll);
   history.replaceState(null, "", location.pathname);
   renderMain(true);
   renderSidebar();
@@ -4553,8 +4583,20 @@ $("#streamBtn")?.addEventListener("click", () => {
   state.detail = null;
   state.homeView = "streams";
   clearTimeout(state.pollTimer);
+  clearTimeout(state.tiktokPoll);
   history.replaceState(null, "", location.pathname);
   renderMain(true);
+});
+
+$("#tiktokBtn")?.addEventListener("click", () => {
+  state.current = null;
+  state.detail = null;
+  state.homeView = "tiktok";
+  clearTimeout(state.pollTimer);
+  clearTimeout(state.tiktokPoll);
+  history.replaceState(null, "", location.pathname);
+  renderMain(true);
+  loadTikTokState();
 });
 
 $("#main").addEventListener("click", async (e) => {
@@ -5200,3 +5242,657 @@ window.openRoiPickerModal = function openRoiPickerModal(imgUrl, initFacecam, ini
     hide();
   });
 };
+
+/* ---------------- Автопостинг TikTok ---------------- */
+
+function guessSeriesTag(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return "";
+  let m = s.match(/(?:^|[^a-zA-Z0-9])s0*(\d{1,3})\s*(?:se|e|ep)0*(\d{1,4})(?:[^a-zA-Z0-9]|$)/i);
+  if (m) return `s${Number(m[1])}se${Number(m[2])}`;
+  m = s.match(/(?:^|[^a-zA-Z0-9])(\d{1,2})\s*[xх]\s*0*(\d{1,4})(?:[^a-zA-Z0-9]|$)/i);
+  if (m) return `s${Number(m[1])}se${Number(m[2])}`;
+  m = s.match(/(\d{1,2})\s*сезон\D{0,6}(\d{1,4})\s*сери/i) || s.match(/сезон\s*(\d{1,2})\D{0,6}сери[яи]\s*(\d{1,4})/i);
+  if (m) return `s${Number(m[1])}se${Number(m[2])}`;
+  m = s.match(/(?:серия|ep|episode)\s*#?\s*0*(\d{1,4})/i);
+  if (m) return `se${Number(m[1])}`;
+  return "";
+}
+
+function fmtSlotDate(ts) {
+  if (!ts) return "—";
+  const d = new Date(Number(ts) * 1000);
+  return d.toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+}
+
+function toDatetimeLocalValue(ts) {
+  if (!ts) return "";
+  const d = new Date(Number(ts) * 1000);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+const TT_STATUS_LABEL = {
+  ready: "Готов",
+  needs_login: "Нужен вход",
+  queued: "В очереди",
+  waiting_window: "Ждёт окна >10д",
+  uploading: "Заливается…",
+  needs_captcha: "Нужна проверка",
+  uploaded: "Залито",
+  failed: "Ошибка",
+  timeout: "Таймаут",
+};
+
+async function loadTikTokState() {
+  try {
+    const data = await api("/api/tiktok");
+    const nextKey = JSON.stringify({
+      acc: data.account?.status,
+      sum: data.summary,
+      wr: data.worker_running,
+      ws: data.worker_status,
+      lr: data.login_running,
+      ll: data.last_login,
+      jobs: (data.jobs || []).map((j) => [j.id, j.status, j.scheduled_at, j.error, j.caption]),
+    });
+    const changed = state._tiktokKey !== nextKey;
+    state._tiktokKey = nextKey;
+    state.tiktok = data;
+    const activeEl = document.activeElement;
+    const editingInsideMain = activeEl && $("#main")?.contains(activeEl) && /^(INPUT|TEXTAREA|SELECT)$/.test(activeEl.tagName);
+    if (state.homeView === "tiktok" && !state.current && changed && !editingInsideMain) {
+      renderMain(true);
+    }
+    if (state.homeView === "tiktok" && (data.worker_running || data.login_running)) {
+      clearTimeout(state.tiktokPoll);
+      state.tiktokPoll = setTimeout(loadTikTokState, 2200);
+    }
+  } catch (err) {
+    toast(err.message || "Не удалось загрузить данные TikTok", "err");
+  }
+}
+
+function parseTimesList(raw) {
+  const parts = String(raw || "").split(/[,;\s]+/).map((s) => s.trim()).filter(Boolean);
+  const out = [];
+  const seen = new Set();
+  for (const p of parts) {
+    const m = p.match(/^(\d{1,2})[:.](\d{1,2})$/);
+    if (!m) continue;
+    const hh = Number(m[1]);
+    const mm = Number(m[2]);
+    if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
+      const val = `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+      if (!seen.has(val)) { seen.add(val); out.push(val); }
+    }
+  }
+  return out.sort();
+}
+
+function ttSlotPillsHTML(selectedTimes) {
+  const active = new Set(parseTimesList(selectedTimes));
+  const hours = [];
+  for (let h = 0; h < 24; h++) {
+    const label = `${String(h).padStart(2, "0")}:00`;
+    hours.push(`<button type="button" class="tt-slot-pill${active.has(label) ? " active" : ""}" data-tt-hour="${label}">${label}</button>`);
+  }
+  return hours.join("");
+}
+
+function ttAttentionJobs(jobs) {
+  return (jobs || []).filter((j) => ["needs_captcha", "needs_login", "timeout", "failed"].includes(j.status));
+}
+
+function tiktokHomeHTML() {
+  const data = state.tiktok;
+  if (!data) {
+    return `<div class="tt-wrap"><div class="tt-card"><span class="spinner"></span> Загружаю очередь и настройки TikTok…</div></div>`;
+  }
+  const acc = data.account || {};
+  const cfg = acc.settings || {};
+  const sum = data.summary || {};
+  const jobs = data.jobs || [];
+  const accBadge = TT_STATUS_LABEL[acc.status] || acc.status || "—";
+  const lastLogin = data.last_login;
+  const attention = ttAttentionJobs(jobs);
+  const hasCaptchaOrLogin = acc.status === "needs_login" || attention.some((j) => j.status === "needs_captcha" || j.status === "needs_login");
+  const hasTimeoutOrFail = attention.some((j) => j.status === "timeout" || j.status === "failed");
+  const alertParts = [];
+  if (hasCaptchaOrLogin) alertParts.push("<b>Требуется внимание в браузере:</b> TikTok запросил вход или капчу — окно Chrome автоматически разворачивается для проверки.");
+  if (hasTimeoutOrFail) alertParts.push(`<b>Обнаружены сбои (${attention.filter((j) => j.status === "timeout" || j.status === "failed").length}):</b> проверьте статус задач ниже и нажмите «Повторить».`);
+
+  return `
+  <div class="tt-wrap">
+    <div class="tt-head">
+      <div>
+        <div class="eyebrow">${ICONS.spark} Автопостинг TikTok Studio</div>
+        <h1 class="hero-title" style="margin:6px 0 4px;font-size:clamp(26px,3.2vw,36px)">Очередь и <span class="grad">расписание</span></h1>
+        <p class="hero-sub" style="margin:0;text-align:left">Постоянная база заливки, серии с номером части и отложенная публикация (окно TikTok — до 10 дней вперёд).</p>
+      </div>
+      <div class="tt-actions">
+        <span class="tt-badge ${esc(acc.status || "needs_login")}">${esc(accBadge)}</span>
+        <button type="button" class="btn-ghost" id="ttLoginChromeBtn">${data.login_running ? "Окно открыто…" : "Войти в Chrome"}</button>
+        <button type="button" class="btn-ghost" id="ttCookiesBtn">Вставить cookies</button>
+        <button type="button" class="btn-ghost" id="ttOpenCalendarBtn">Календарь слотов</button>
+        <button type="button" class="btn-primary" id="ttRunBtn" ${data.worker_running || !sum.queued ? "disabled" : ""}>${data.worker_running ? "Заливка идёт…" : `Запустить заливку (${sum.queued || 0})`}</button>
+      </div>
+    </div>
+
+    ${lastLogin && !lastLogin.ok && lastLogin.message ? `<div class="warn-box">${esc(lastLogin.message)}</div>` : ""}
+    ${alertParts.length ? `
+      <div class="tt-alert">
+        <div>${alertParts.join("<br>")}</div>
+        <div class="tt-actions">
+          ${hasCaptchaOrLogin ? `<button type="button" class="mini-btn" id="ttAlertLoginBtn">Открыть вход</button>` : ""}
+          ${attention.length ? `<button type="button" class="mini-btn" id="ttRetryAllBtn">Повторить сбойные (${attention.length})</button>` : ""}
+        </div>
+      </div>` : ""}
+    ${data.worker_running && data.worker_status ? `<div class="success-box">${esc(data.worker_status)}</div>` : ""}
+
+    <div class="tt-stats">
+      <div class="tt-stat">
+        <small>Залито вперёд</small>
+        <b>${sum.uploaded_days_ahead || 0} дн.</b>
+        <span>${sum.uploaded_until_ts ? `до ${fmtSlotDate(sum.uploaded_until_ts)}` : `готовых заливок: ${sum.uploaded || 0}`}</span>
+      </div>
+      <div class="tt-stat">
+        <small>Занято по базе</small>
+        <b>${sum.booked_days_ahead || 0} дн.</b>
+        <span>${sum.booked_until_ts ? `до ${fmtSlotDate(sum.booked_until_ts)}` : "слоты ещё не заняты"}</span>
+      </div>
+      <div class="tt-stat">
+        <small>В очереди сейчас</small>
+        <b>${sum.queued || 0}</b>
+        <span>ждут окна &gt;10 дн.: ${sum.waiting_window || 0}</span>
+      </div>
+      <div class="tt-stat">
+        <small>Требуют внимания</small>
+        <b>${(sum.failed || 0) + (sum.timeout || 0) + (sum.needs_captcha || 0) + (sum.needs_login || 0)}</b>
+        <span>сбои/таймаут: ${(sum.failed || 0) + (sum.timeout || 0)} · капча/вход: ${(sum.needs_captcha || 0) + (sum.needs_login || 0)}</span>
+      </div>
+    </div>
+
+    <div class="tt-card">
+      <div class="section-title" style="margin:0"><h3>Настройки заливки и хештегов</h3></div>
+      <div class="tt-slot-box">
+        <div class="tt-slot-head">
+          <span style="font-size:12px;font-weight:600;color:var(--muted)">Окошки времени в сутки (нажмите для выбора или впишите точные минуты ниже)</span>
+          <button type="button" class="mini-btn" id="ttOpenCalendarBtn2">Выбрать на датах в календаре</button>
+        </div>
+        <div class="tt-slot-pills" id="ttSlotPills">${ttSlotPillsHTML(cfg.times || ["14:00", "19:00"])}</div>
+      </div>
+      <div class="tt-grid">
+        <label class="mini-field"><span>Слоты времени (через запятую)</span>
+          <input type="text" id="ttTimes" value="${esc((cfg.times || ["14:00", "19:00"]).join(", "))}" placeholder="14:00, 19:00" />
+        </label>
+        <label class="mini-field"><span>Разброс слота (± мин)</span>
+          <input type="number" id="ttJitter" min="0" max="60" value="${Number(cfg.jitter_min ?? 12)}" />
+        </label>
+        <label class="mini-field"><span>Режим по умолчанию</span>
+          <select id="ttMode">
+            <option value="schedule" ${cfg.mode !== "publish" ? "selected" : ""}>Отложенная публикация (Schedule)</option>
+            <option value="publish" ${cfg.mode === "publish" ? "selected" : ""}>Опубликовать сразу</option>
+          </select>
+        </label>
+        <label class="mini-field"><span>Стиль серии и части</span>
+          <select id="ttPartStyle">
+            <option value="underscore" ${cfg.series_part_style === "underscore" ? "selected" : ""}>#s1se2 #s1se2_1</option>
+            <option value="part" ${cfg.series_part_style === "part" ? "selected" : ""}>#s1se2 #ч1</option>
+            <option value="none" ${cfg.series_part_style === "none" ? "selected" : ""}>Только #s1se2</option>
+          </select>
+        </label>
+        <label class="mini-field"><span>Макс. хештегов</span>
+          <input type="number" id="ttMaxTags" min="1" max="20" value="${Number(cfg.max_tags ?? 8)}" />
+        </label>
+        <label class="mini-field"><span>Пауза между роликами (с)</span>
+          <input type="number" id="ttDelay" min="5" max="600" value="${Number(cfg.delay_sec ?? 45)}" />
+        </label>
+        <label class="mini-field"><span>Таймаут ролика (мин)</span>
+          <input type="number" id="ttTimeoutMin" min="2" max="60" value="${Number(cfg.job_timeout_min ?? 8)}" />
+        </label>
+      </div>
+      <label class="tt-check-row">
+        <input type="checkbox" id="ttMinimized" ${cfg.browser_minimized ? "checked" : ""} />
+        <span>Запускать браузер свёрнутым (не мешает смотреть видео; при капче/входе развернётся сам)</span>
+      </label>
+      <div class="row2">
+        <div class="field"><label>Постоянные хештеги</label>
+          <input type="text" id="ttFixedTags" value="${esc(cfg.fixed_tags || "")}" placeholder="#рек #нарезки #клипы" />
+        </div>
+        <div class="field"><label>Шаблон описания</label>
+          <textarea id="ttTemplate" rows="2">${esc(cfg.template || "{title}\n\n{tags}")}</textarea>
+          <div class="opt-hint">Переменные: {title}, {hook}, {series}, {part}, {tag}, {tags}</div>
+        </div>
+      </div>
+      <div class="wz-actions">
+        <button type="button" class="btn-primary" id="ttSaveSettings">Сохранить настройки</button>
+        <button type="button" class="btn-ghost" id="ttRescheduleBtn" ${(sum.queued || 0) + (sum.waiting_window || 0) === 0 ? "disabled" : ""}>Пересчитать очередь под слоты</button>
+      </div>
+    </div>
+
+    <div class="section-title"><h3>Очередь и история (${jobs.length})</h3></div>
+    <div class="tt-jobs" id="ttJobsList">
+      ${jobs.length ? jobs.map((j) => `
+        <div class="tt-job" data-tt-job="${j.id}">
+          <div class="tt-job-top">
+            <div class="tt-job-title">
+              <b>${esc(j.clip_title || `Клип #${(j.clip_idx || 0) + 1}`)}</b>
+              <span>${esc(j.project_title || "")}${j.series_tag ? ` · #${esc(j.series_tag)} ч.${j.part_num || 1}` : ` · ч.${j.part_num || 1}`}</span>
+            </div>
+            <span class="tt-badge ${esc(j.status)}">${esc(TT_STATUS_LABEL[j.status] || j.status)}</span>
+          </div>
+          ${j.error ? `<div class="error-box" style="margin:0">${esc(j.error)}</div>` : ""}
+          <div class="tt-job-controls">
+            <label class="mini-field grow" style="min-width:260px"><span>Подпись и хештеги</span>
+              <textarea class="tt-job-caption" ${j.status === "uploaded" ? "disabled" : ""}>${esc(j.caption || "")}</textarea>
+            </label>
+            <label class="mini-field" style="min-width:190px"><span>Время публикации</span>
+              <input type="datetime-local" class="tt-job-dt" value="${toDatetimeLocalValue(j.scheduled_at)}" ${j.status === "uploaded" ? "disabled" : ""} />
+            </label>
+            <div class="tt-actions">
+              ${j.status !== "uploaded" ? `<button type="button" class="mini-btn" data-tt-cal="${j.id}">Календарь</button>` : ""}
+              ${["failed", "timeout", "needs_captcha", "needs_login"].includes(j.status) ? `<button type="button" class="mini-btn" data-tt-retry="${j.id}">Повторить</button>` : ""}
+              ${j.status !== "uploaded" ? `<button type="button" class="mini-btn" data-tt-save="${j.id}">Сохранить</button>` : ""}
+              <button type="button" class="btn-ghost danger" data-tt-del="${j.id}">Удалить</button>
+            </div>
+          </div>
+        </div>
+      `).join("") : `<div class="empty-clips">Очередь пуста. Откройте любой проект, отметьте клипы (или нажмите «Все клипы в TikTok») и добавьте их в расписание.</div>`}
+    </div>
+  </div>`;
+}
+
+function syncSlotPillsFromInput() {
+  const active = new Set(parseTimesList(($("#ttTimes") || {}).value || ""));
+  document.querySelectorAll("#ttSlotPills [data-tt-hour]").forEach((btn) => {
+    btn.classList.toggle("active", active.has(btn.dataset.ttHour));
+  });
+}
+
+async function retryTikTokJobs(jobList) {
+  let updated = 0;
+  for (const job of jobList) {
+    const res = await api(`/api/tiktok/jobs/${job.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ scheduled_at: job.scheduled_at })
+    });
+    state.tiktok = res;
+    updated += 1;
+  }
+  return updated;
+}
+
+function bindTikTokHome() {
+  const triggerLogin = async () => {
+    try {
+      const res = await api("/api/tiktok/login", { method: "POST", body: JSON.stringify({ timeout_sec: 180 }) });
+      state.tiktok = res;
+      renderMain(true);
+      toast("Открыто окно Chrome для входа в TikTok Studio");
+      clearTimeout(state.tiktokPoll);
+      state.tiktokPoll = setTimeout(loadTikTokState, 2200);
+    } catch (err) { toast(err.message, "err"); }
+  };
+
+  $("#ttLoginChromeBtn")?.addEventListener("click", triggerLogin);
+  $("#ttAlertLoginBtn")?.addEventListener("click", triggerLogin);
+
+  $("#ttCookiesBtn")?.addEventListener("click", openTikTokCookiesModal);
+  $("#ttOpenCalendarBtn")?.addEventListener("click", () => openTikTokCalendarModal(null));
+  $("#ttOpenCalendarBtn2")?.addEventListener("click", () => openTikTokCalendarModal(null));
+
+  $("#ttRetryAllBtn")?.addEventListener("click", async () => {
+    const list = ttAttentionJobs((state.tiktok && state.tiktok.jobs) || []);
+    if (!list.length) return;
+    try {
+      const cnt = await retryTikTokJobs(list);
+      toast(`Возвращено в очередь: ${cnt}`);
+      renderMain(true);
+    } catch (err) { toast(err.message, "err"); }
+  });
+
+  $("#ttSlotPills")?.addEventListener("click", (e) => {
+    const pill = e.target.closest("[data-tt-hour]");
+    if (!pill) return;
+    const hour = pill.dataset.ttHour;
+    const input = $("#ttTimes");
+    if (!input) return;
+    const list = parseTimesList(input.value);
+    const idx = list.indexOf(hour);
+    if (idx >= 0) {
+      if (list.length === 1) { toast("Оставьте хотя бы одно время публикации", "err"); return; }
+      list.splice(idx, 1);
+    } else {
+      list.push(hour);
+      list.sort();
+    }
+    input.value = list.join(", ");
+    syncSlotPillsFromInput();
+  });
+
+  $("#ttTimes")?.addEventListener("input", syncSlotPillsFromInput);
+
+  $("#ttRunBtn")?.addEventListener("click", async () => {
+    try {
+      const res = await api("/api/tiktok/run", { method: "POST", body: JSON.stringify({ limit: 20 }) });
+      state.tiktok = res;
+      renderMain(true);
+      toast(res.started ? "Запущена заливка очереди в TikTok" : "Заливка уже идёт");
+      clearTimeout(state.tiktokPoll);
+      state.tiktokPoll = setTimeout(loadTikTokState, 2200);
+    } catch (err) { toast(err.message, "err"); }
+  });
+
+  const collectSettingsBody = () => ({
+    times: ($("#ttTimes") || {}).value || "",
+    jitter_min: Number(($("#ttJitter") || {}).value || 12),
+    mode: ($("#ttMode") || {}).value || "schedule",
+    series_part_style: ($("#ttPartStyle") || {}).value || "underscore",
+    max_tags: Number(($("#ttMaxTags") || {}).value || 8),
+    delay_sec: Number(($("#ttDelay") || {}).value || 45),
+    job_timeout_min: Number(($("#ttTimeoutMin") || {}).value || 8),
+    browser_minimized: Boolean(($("#ttMinimized") || {}).checked),
+    fixed_tags: ($("#ttFixedTags") || {}).value || "",
+    template: ($("#ttTemplate") || {}).value || "",
+  });
+
+  $("#ttSaveSettings")?.addEventListener("click", async () => {
+    try {
+      const res = await api("/api/tiktok/settings", {
+        method: "POST",
+        body: JSON.stringify(collectSettingsBody())
+      });
+      state.tiktok = res;
+      toast("Настройки автопостинга сохранены");
+      renderMain(true);
+    } catch (err) { toast(err.message, "err"); }
+  });
+
+  $("#ttRescheduleBtn")?.addEventListener("click", async () => {
+    try {
+      await api("/api/tiktok/settings", {
+        method: "POST",
+        body: JSON.stringify(collectSettingsBody())
+      });
+      const res = await api("/api/tiktok/reschedule", { method: "POST" });
+      state.tiktok = res;
+      toast(`Пересчитано задач в очереди: ${res.rescheduled || 0}`);
+      renderMain(true);
+    } catch (err) { toast(err.message, "err"); }
+  });
+
+  $("#ttJobsList")?.addEventListener("click", async (e) => {
+    const calBtn = e.target.closest("[data-tt-cal]");
+    if (calBtn) {
+      openTikTokCalendarModal(calBtn.dataset.ttCal);
+      return;
+    }
+    const retryBtn = e.target.closest("[data-tt-retry]");
+    if (retryBtn) {
+      const jid = retryBtn.dataset.ttRetry;
+      const job = ((state.tiktok && state.tiktok.jobs) || []).find((x) => x.id === jid);
+      if (!job) return;
+      try {
+        await retryTikTokJobs([job]);
+        toast("Задача возвращена в очередь");
+        renderMain(true);
+      } catch (err) { toast(err.message, "err"); }
+      return;
+    }
+    const saveBtn = e.target.closest("[data-tt-save]");
+    if (saveBtn) {
+      const jid = saveBtn.dataset.ttSave;
+      const card = saveBtn.closest("[data-tt-job]");
+      const caption = card.querySelector(".tt-job-caption")?.value || "";
+      const dtVal = card.querySelector(".tt-job-dt")?.value || "";
+      const ts = dtVal ? Math.floor(new Date(dtVal).getTime() / 1000) : undefined;
+      try {
+        const res = await api(`/api/tiktok/jobs/${jid}`, {
+          method: "PATCH",
+          body: JSON.stringify({ caption, scheduled_at: ts })
+        });
+        state.tiktok = res;
+        toast("Задача обновлена");
+        renderMain(true);
+      } catch (err) { toast(err.message, "err"); }
+      return;
+    }
+    const delBtn = e.target.closest("[data-tt-del]");
+    if (delBtn) {
+      const jid = delBtn.dataset.ttDel;
+      try {
+        const res = await api(`/api/tiktok/jobs/${jid}`, { method: "DELETE" });
+        state.tiktok = res;
+        toast("Удалено из очереди");
+        renderMain(true);
+      } catch (err) { toast(err.message, "err"); }
+    }
+  });
+}
+
+function openTikTokCalendarModal(targetJobId) {
+  const data = state.tiktok || {};
+  const acc = data.account || {};
+  const cfg = acc.settings || {};
+  const jobs = data.jobs || [];
+  const editableJobs = jobs.filter((j) => j.status !== "uploaded");
+  let activeJobId = targetJobId || (editableJobs[0] ? editableJobs[0].id : "");
+
+  const dailyTimes = parseTimesList(cfg.times || ["14:00", "19:00"]);
+  const baseTimes = dailyTimes.length ? dailyTimes : ["14:00", "19:00"];
+  const nowSec = Math.floor(Date.now() / 1000);
+  const minLeadSec = Number(cfg.min_lead_min || 25) * 60;
+
+  const renderCalendarBody = () => {
+    const activeJob = jobs.find((j) => j.id === activeJobId) || null;
+    const days = [];
+    const startDay = new Date();
+    startDay.setHours(0, 0, 0, 0);
+
+    for (let dOffset = 0; dOffset < 10; dOffset++) {
+      const day = new Date(startDay.getTime() + dOffset * 86400000);
+      const dayTitle = dOffset === 0 ? "Сегодня" : dOffset === 1 ? "Завтра" : day.toLocaleDateString("ru-RU", { day: "2-digit", month: "short" });
+      const weekday = day.toLocaleDateString("ru-RU", { weekday: "short" });
+
+      const slotTimes = new Set(baseTimes);
+      jobs.forEach((j) => {
+        if (!j.scheduled_at) return;
+        const jd = new Date(Number(j.scheduled_at) * 1000);
+        if (jd.getFullYear() === day.getFullYear() && jd.getMonth() === day.getMonth() && jd.getDate() === day.getDate()) {
+          slotTimes.add(`${String(jd.getHours()).padStart(2, "0")}:${String(jd.getMinutes()).padStart(2, "0")}`);
+        }
+      });
+
+      const sortedSlots = [...slotTimes].sort();
+      const slotsHTML = sortedSlots.map((hhmm) => {
+        const [hh, mm] = hhmm.split(":").map(Number);
+        const slotDate = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hh, mm, 0, 0);
+        const slotTs = Math.floor(slotDate.getTime() / 1000);
+        const isPast = slotTs < nowSec + minLeadSec;
+        const occupant = jobs.find((j) => j.scheduled_at && Math.abs(Number(j.scheduled_at) - slotTs) < 1200);
+        const isSelected = activeJob && activeJob.scheduled_at && Math.abs(Number(activeJob.scheduled_at) - slotTs) < 1200;
+
+        let cls = "free";
+        let meta = "Свободно";
+        if (occupant) {
+          cls = occupant.status === "uploaded" ? "uploaded" : "busy";
+          const tag = occupant.series_tag ? `#${occupant.series_tag} ч.${occupant.part_num || 1}` : (occupant.clip_title || "Занято");
+          meta = `${occupant.status === "uploaded" ? "Залито" : "Очередь"}: ${tag}`;
+        }
+        if (isSelected) cls += " selected";
+        if (isPast) cls += " past";
+
+        return `<button type="button" class="tt-cal-slot ${cls}" data-cal-ts="${slotTs}" ${isPast || !activeJob ? "disabled" : ""}>
+          <span class="tt-cal-slot-time">${esc(hhmm)}</span>
+          <span class="tt-cal-slot-meta" title="${esc(meta)}">${esc(meta)}</span>
+        </button>`;
+      }).join("");
+
+      days.push(`
+        <div class="tt-cal-day">
+          <div class="tt-cal-day-head">
+            <b>${esc(dayTitle)}</b>
+            <span>${esc(weekday)}</span>
+          </div>
+          <div class="tt-cal-slots">${slotsHTML}</div>
+        </div>`);
+    }
+
+    return `
+      <div class="modal-backdrop" data-close="1"></div>
+      <div class="modal-panel" style="width:min(940px,96vw)">
+        <div class="modal-head">
+          <h3>Календарь слотов (10 дней TikTok Studio)</h3>
+          <button class="icon-btn" data-close="1" aria-label="Закрыть" title="Закрыть">${ICONS.close}</button>
+        </div>
+        <div class="modal-body" style="display:flex;flex-direction:column;gap:12px">
+          ${editableJobs.length ? `
+            <div class="row2" style="align-items:end">
+              <div class="field" style="margin:0"><label>Назначить время для клипа</label>
+                <select id="ttCalJobSelect">
+                  ${editableJobs.map((j) => `<option value="${j.id}" ${j.id === activeJobId ? "selected" : ""}>${esc(j.clip_title || `Клип #${(j.clip_idx || 0) + 1}`)} (${fmtSlotDate(j.scheduled_at)})</option>`).join("")}
+                </select>
+              </div>
+              <div class="opt-hint" style="margin:0">Кликните по любому свободному или нужному окошку ниже, чтобы сразу перенести публикацию.</div>
+            </div>` : `<div class="opt-hint">В очереди нет незалитых клипов — показана занятость на ближайшие 10 дней.</div>`}
+          <div class="tt-cal-grid">${days.join("")}</div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn-ghost" data-close="1">Закрыть</button>
+        </div>
+      </div>`;
+  };
+
+  $("#modal").innerHTML = renderCalendarBody();
+  $("#modal").classList.remove("hidden");
+
+  const bindCalEvents = () => {
+    $("#ttCalJobSelect")?.addEventListener("change", (e) => {
+      activeJobId = e.target.value;
+      $("#modal").innerHTML = renderCalendarBody();
+      bindCalEvents();
+    });
+    $("#modal").querySelectorAll("[data-cal-ts]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        if (!activeJobId) return;
+        const ts = Number(btn.dataset.calTs);
+        btn.disabled = true;
+        try {
+          const res = await api(`/api/tiktok/jobs/${activeJobId}`, {
+            method: "PATCH",
+            body: JSON.stringify({ scheduled_at: ts })
+          });
+          state.tiktok = res;
+          closeModal();
+          toast(`Слот обновлён: ${fmtSlotDate(ts)}`);
+          renderMain(true);
+        } catch (err) {
+          toast(err.message, "err");
+          btn.disabled = false;
+        }
+      });
+    });
+  };
+  bindCalEvents();
+}
+
+function openTikTokCookiesModal() {
+  $("#modal").innerHTML = `
+    <div class="modal-backdrop" data-close="1"></div>
+    <div class="modal-panel" style="width:min(620px,95vw)">
+      <div class="modal-head">
+        <h3>Вставить cookies TikTok (JSON)</h3>
+        <button class="icon-btn" data-close="1" aria-label="Закрыть" title="Закрыть">${ICONS.close}</button>
+      </div>
+      <div class="modal-body" style="display:flex;flex-direction:column;gap:12px">
+        <div class="opt-hint">Экспортируйте cookies с <b>tiktok.com</b> в формате JSON (например, через расширение Cookie-Editor) и вставьте массив ниже. Мы сразу загрузим их в постоянный профиль Chrome и проверим страницу TikTok Studio.</div>
+        <textarea id="ttCookiesJson" rows="8" placeholder='[{"name":"sessionid","value":"...","domain":".tiktok.com"}]'></textarea>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn-ghost" data-close="1">Отмена</button>
+        <button type="button" class="btn-primary" id="ttCookiesApply">Проверить и сохранить</button>
+      </div>
+    </div>`;
+  $("#modal").classList.remove("hidden");
+  $("#ttCookiesApply")?.addEventListener("click", async () => {
+    const raw = ($("#ttCookiesJson") || {}).value || "";
+    if (!raw.trim()) { toast("Вставьте JSON cookies", "err"); return; }
+    const btn = $("#ttCookiesApply");
+    btn.disabled = true;
+    btn.textContent = "Проверяю…";
+    try {
+      const res = await api("/api/tiktok/login", {
+        method: "POST",
+        body: JSON.stringify({ cookies_json: raw, timeout_sec: 25 })
+      });
+      state.tiktok = res;
+      closeModal();
+      if (res.ok) toast("TikTok Studio подключён");
+      else toast((res.result && res.result.message) || "Сессия не подтвердилась", "err");
+      renderMain(true);
+    } catch (err) {
+      toast(err.message, "err");
+      btn.disabled = false;
+      btn.textContent = "Проверить и сохранить";
+    }
+  });
+}
+
+function openTikTokEnqueueModal(project, clipIds) {
+  const autoSeries = guessSeriesTag(project.title || project.source || "");
+  $("#modal").innerHTML = `
+    <div class="modal-backdrop" data-close="1"></div>
+    <div class="modal-panel" style="width:min(540px,95vw)">
+      <div class="modal-head">
+        <h3>Добавить в очередь TikTok (${clipIds.length})</h3>
+        <button class="icon-btn" data-close="1" aria-label="Закрыть" title="Закрыть">${ICONS.close}</button>
+      </div>
+      <div class="modal-body" style="display:flex;flex-direction:column;gap:12px">
+        <div class="row2">
+          <div class="field"><label>Код серии (для хештегов)</label>
+            <input type="text" id="ttEnqSeries" value="${esc(autoSeries)}" placeholder="Например: s1se2" />
+          </div>
+          <div class="field"><label>Начать с части №</label>
+            <input type="number" id="ttEnqPart" min="1" max="999" value="1" />
+          </div>
+        </div>
+        <div class="field"><label>Режим публикации</label>
+          <select id="ttEnqMode">
+            <option value="schedule">По расписанию (отложенная публикация)</option>
+            <option value="publish">Опубликовать сразу</option>
+          </select>
+        </div>
+        <div class="opt-hint">К каждому клипу добавится серия и номер части (например <code>#${esc(autoSeries || "s1se2")} #${esc(autoSeries || "s1se2")}_1</code>) и свободный слот вперёд от последней занятой даты в базе.</div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn-ghost" data-close="1">Отмена</button>
+        <button type="button" class="btn-primary" id="ttEnqSubmit">Добавить в очередь</button>
+      </div>
+    </div>`;
+  $("#modal").classList.remove("hidden");
+  $("#ttEnqSubmit")?.addEventListener("click", async () => {
+    const btn = $("#ttEnqSubmit");
+    btn.disabled = true;
+    try {
+      const res = await api("/api/tiktok/enqueue", {
+        method: "POST",
+        body: JSON.stringify({
+          project_id: project.id,
+          clip_ids: clipIds,
+          series_tag: ($("#ttEnqSeries") || {}).value || "",
+          start_part: Number(($("#ttEnqPart") || {}).value || 1),
+          mode: ($("#ttEnqMode") || {}).value || "schedule",
+        })
+      });
+      state.selectedClips.clear();
+      closeModal();
+      const s = res.summary || {};
+      toast(`Добавлено в очередь: ${res.queued} · занято на ${s.booked_days_ahead || 0} дн. вперёд`);
+      renderMain(true);
+    } catch (err) {
+      toast(err.message, "err");
+      btn.disabled = false;
+    }
+  });
+}

@@ -1,4 +1,5 @@
 @echo off
+chcp 65001 >nul
 setlocal
 cd /d "%~dp0"
 
@@ -7,21 +8,21 @@ set "PY=py -3.12"
 if errorlevel 1 set "PY=python"
 
 if not exist ".venv-win\Scripts\python.exe" (
-  echo [VertCut] создаю виртуальное окружение...
+  echo [FrameShot] создаю виртуальное окружение...
   %PY% -m venv .venv-win || goto :error
 )
 
 call ".venv-win\Scripts\activate.bat"
 python -m pip install --upgrade pip >nul
-echo [VertCut] ставлю зависимости (первый запуск — несколько минут)...
+echo [FrameShot] ставлю зависимости (первый запуск — несколько минут)...
 pip install -r requirements-desktop.txt || goto :error
-echo [VertCut] запускаю...
+echo [FrameShot] запускаю...
 python desktop\main.py
 goto :eof
 
 :error
 echo.
-echo [VertCut] Не удалось запустить. Проверьте, что установлен Python 3.12 x64:
+echo [FrameShot] Не удалось запустить. Проверьте, что установлен Python 3.12 x64:
 echo   https://www.python.org/downloads/windows/
 pause
 exit /b 1

@@ -54,6 +54,40 @@ CREATE TABLE IF NOT EXISTS clips (
     FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_clips_project ON clips(project_id, idx);
+CREATE TABLE IF NOT EXISTS publish_accounts (
+    id TEXT PRIMARY KEY,
+    platform TEXT NOT NULL DEFAULT 'tiktok',
+    label TEXT NOT NULL,
+    profile_dir TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'needs_login',
+    settings TEXT,
+    last_checked_at REAL,
+    created_at REAL NOT NULL,
+    updated_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS publish_jobs (
+    id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL,
+    project_id TEXT NOT NULL,
+    clip_id TEXT NOT NULL,
+    platform TEXT NOT NULL DEFAULT 'tiktok',
+    series_tag TEXT NOT NULL DEFAULT '',
+    part_num INTEGER NOT NULL DEFAULT 1,
+    caption TEXT NOT NULL DEFAULT '',
+    mode TEXT NOT NULL DEFAULT 'schedule',
+    scheduled_at REAL NOT NULL,
+    status TEXT NOT NULL DEFAULT 'queued',
+    error TEXT,
+    attempt_count INTEGER NOT NULL DEFAULT 0,
+    uploaded_at REAL,
+    created_at REAL NOT NULL,
+    updated_at REAL NOT NULL,
+    FOREIGN KEY (account_id) REFERENCES publish_accounts(id) ON DELETE CASCADE,
+    FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+    FOREIGN KEY (clip_id) REFERENCES clips(id) ON DELETE CASCADE
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_publish_clip_account ON publish_jobs(clip_id, account_id);
+CREATE INDEX IF NOT EXISTS idx_publish_account_slot ON publish_jobs(account_id, scheduled_at);
 """
 
 
@@ -66,8 +100,8 @@ def connect() -> sqlite3.Connection:
 
 
 # Точка входа миграций: первое изменение схемы не должно ломать базы
-# пользователей. Сейчас схема = версия 1, дальше добавляем шаги списком.
-SCHEMA_VERSION = 2
+# пользователей. Сейчас схема = версия 3, дальше добавляем шаги списком.
+SCHEMA_VERSION = 3
 
 
 def _migrate(conn: sqlite3.Connection) -> None:
@@ -84,6 +118,45 @@ def _migrate(conn: sqlite3.Connection) -> None:
             " SELECT MAX(rowid) FROM clips GROUP BY project_id, idx)")
         conn.execute(
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_clips_project_idx ON clips(project_id, idx)")
+    if current < 3:
+        conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS publish_accounts (
+                id TEXT PRIMARY KEY,
+                platform TEXT NOT NULL DEFAULT 'tiktok',
+                label TEXT NOT NULL,
+                profile_dir TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'needs_login',
+                settings TEXT,
+                last_checked_at REAL,
+                created_at REAL NOT NULL,
+                updated_at REAL NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS publish_jobs (
+                id TEXT PRIMARY KEY,
+                account_id TEXT NOT NULL,
+                project_id TEXT NOT NULL,
+                clip_id TEXT NOT NULL,
+                platform TEXT NOT NULL DEFAULT 'tiktok',
+                series_tag TEXT NOT NULL DEFAULT '',
+                part_num INTEGER NOT NULL DEFAULT 1,
+                caption TEXT NOT NULL DEFAULT '',
+                mode TEXT NOT NULL DEFAULT 'schedule',
+                scheduled_at REAL NOT NULL,
+                status TEXT NOT NULL DEFAULT 'queued',
+                error TEXT,
+                attempt_count INTEGER NOT NULL DEFAULT 0,
+                uploaded_at REAL,
+                created_at REAL NOT NULL,
+                updated_at REAL NOT NULL,
+                FOREIGN KEY (account_id) REFERENCES publish_accounts(id) ON DELETE CASCADE,
+                FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+                FOREIGN KEY (clip_id) REFERENCES clips(id) ON DELETE CASCADE
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_publish_clip_account ON publish_jobs(clip_id, account_id);
+            CREATE INDEX IF NOT EXISTS idx_publish_account_slot ON publish_jobs(account_id, scheduled_at);
+            """
+        )
     conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
 
@@ -285,3 +358,161 @@ def reset_stale_jobs() -> None:
             " updated_at=? WHERE status='rendering'",
             (time.time(),),
         )
+        conn.execute(
+            "UPDATE publish_jobs SET status='queued', error='прервано перезапуском сервера',"
+            " updated_at=? WHERE status='uploading'",
+            (time.time(),),
+        )
+
+
+def _decode_account(row: Optional[sqlite3.Row]) -> Optional[Dict[str, Any]]:
+    if not row:
+        return None
+    acc = _row_to_dict(row)
+    acc["settings"] = json.loads(acc.get("settings") or "{}")
+    return acc
+
+
+def ensure_publish_account(
+    account_id: str,
+    *,
+    platform: str = "tiktok",
+    label: str = "Основной TikTok",
+    profile_dir: str = "",
+    default_settings: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Создаёт аккаунт публикации по умолчанию, если его ещё нет."""
+    now = time.time()
+    with closing(connect()) as conn, conn:
+        row = conn.execute("SELECT * FROM publish_accounts WHERE id=?", (account_id,)).fetchone()
+        if not row:
+            conn.execute(
+                "INSERT INTO publish_accounts"
+                " (id, platform, label, profile_dir, status, settings, created_at, updated_at)"
+                " VALUES (?,?,?,?,?,?,?,?)",
+                (
+                    account_id,
+                    platform,
+                    label,
+                    profile_dir,
+                    "needs_login",
+                    json.dumps(default_settings or {}, ensure_ascii=False),
+                    now,
+                    now,
+                ),
+            )
+            row = conn.execute("SELECT * FROM publish_accounts WHERE id=?", (account_id,)).fetchone()
+        elif profile_dir and not row["profile_dir"]:
+            conn.execute(
+                "UPDATE publish_accounts SET profile_dir=?, updated_at=? WHERE id=?",
+                (profile_dir, now, account_id),
+            )
+            row = conn.execute("SELECT * FROM publish_accounts WHERE id=?", (account_id,)).fetchone()
+    return _decode_account(row) or {}
+
+
+def get_publish_account(account_id: str) -> Optional[Dict[str, Any]]:
+    with closing(connect()) as conn:
+        row = conn.execute("SELECT * FROM publish_accounts WHERE id=?", (account_id,)).fetchone()
+    return _decode_account(row)
+
+
+def update_publish_account(account_id: str, **fields: Any) -> Optional[Dict[str, Any]]:
+    if fields:
+        if "settings" in fields and not isinstance(fields["settings"], str):
+            fields["settings"] = json.dumps(fields["settings"], ensure_ascii=False)
+        fields["updated_at"] = time.time()
+        cols = ", ".join(f"{k}=?" for k in fields)
+        with closing(connect()) as conn, conn:
+            conn.execute(f"UPDATE publish_accounts SET {cols} WHERE id=?", (*fields.values(), account_id))
+    return get_publish_account(account_id)
+
+
+def upsert_publish_job(
+    account_id: str,
+    project_id: str,
+    clip_id: str,
+    *,
+    platform: str = "tiktok",
+    series_tag: str = "",
+    part_num: int = 1,
+    caption: str = "",
+    mode: str = "schedule",
+    scheduled_at: float = 0.0,
+    status: str = "queued",
+) -> Dict[str, Any]:
+    """Добавляет клип в очередь или обновляет ещё не залитую задачу (clip_id + account_id)."""
+    now = time.time()
+    with closing(connect()) as conn, conn:
+        existing = conn.execute(
+            "SELECT * FROM publish_jobs WHERE clip_id=? AND account_id=?",
+            (clip_id, account_id),
+        ).fetchone()
+        if existing:
+            jid = existing["id"]
+            if existing["status"] == "uploaded":
+                return _row_to_dict(existing)
+            conn.execute(
+                "UPDATE publish_jobs SET series_tag=?, part_num=?, caption=?, mode=?,"
+                " scheduled_at=?, status=?, error=NULL, updated_at=? WHERE id=?",
+                (series_tag, int(part_num), caption, mode, float(scheduled_at), status, now, jid),
+            )
+        else:
+            jid = uuid.uuid4().hex[:12]
+            conn.execute(
+                "INSERT INTO publish_jobs"
+                " (id, account_id, project_id, clip_id, platform, series_tag, part_num,"
+                " caption, mode, scheduled_at, status, created_at, updated_at)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    jid, account_id, project_id, clip_id, platform, series_tag, int(part_num),
+                    caption, mode, float(scheduled_at), status, now, now,
+                ),
+            )
+        row = conn.execute("SELECT * FROM publish_jobs WHERE id=?", (jid,)).fetchone()
+    return _row_to_dict(row)
+
+
+def get_publish_job(job_id: str) -> Optional[Dict[str, Any]]:
+    with closing(connect()) as conn:
+        row = conn.execute(
+            "SELECT j.*, c.title AS clip_title, c.idx AS clip_idx, c.path AS clip_path,"
+            " c.status AS clip_status, p.title AS project_title"
+            " FROM publish_jobs j"
+            " LEFT JOIN clips c ON c.id = j.clip_id"
+            " LEFT JOIN projects p ON p.id = j.project_id"
+            " WHERE j.id=?",
+            (job_id,),
+        ).fetchone()
+    return _row_to_dict(row) if row else None
+
+
+def list_publish_jobs(account_id: str = "tiktok-main", limit: int = 200) -> List[Dict[str, Any]]:
+    with closing(connect()) as conn:
+        rows = conn.execute(
+            "SELECT j.*, c.title AS clip_title, c.idx AS clip_idx, c.path AS clip_path,"
+            " c.status AS clip_status, p.title AS project_title"
+            " FROM publish_jobs j"
+            " LEFT JOIN clips c ON c.id = j.clip_id"
+            " LEFT JOIN projects p ON p.id = j.project_id"
+            " WHERE j.account_id=?"
+            " ORDER BY CASE WHEN j.status='uploaded' THEN 1 ELSE 0 END, j.scheduled_at ASC, j.created_at ASC"
+            " LIMIT ?",
+            (account_id, limit),
+        ).fetchall()
+    return [_row_to_dict(r) for r in rows]
+
+
+def update_publish_job(job_id: str, **fields: Any) -> Optional[Dict[str, Any]]:
+    if fields:
+        fields["updated_at"] = time.time()
+        cols = ", ".join(f"{k}=?" for k in fields)
+        with closing(connect()) as conn, conn:
+            conn.execute(f"UPDATE publish_jobs SET {cols} WHERE id=?", (*fields.values(), job_id))
+    return get_publish_job(job_id)
+
+
+def delete_publish_job(job_id: str) -> bool:
+    with closing(connect()) as conn, conn:
+        cur = conn.execute("DELETE FROM publish_jobs WHERE id=?", (job_id,))
+        return cur.rowcount > 0

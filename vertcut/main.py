@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from . import (_brand, ads, app_settings, composition, custom_fonts, db, jobs,
-               pipeline, semantic, transcribe)
+               pipeline, semantic, tiktok, transcribe)
 from ._version import __version__
 from .config import (ADHD_SPLIT_BACKEND_MIN, ADHD_SPLIT_UI_MAX, ADHD_SPLIT_UI_MIN,
                      ASSETS_DIR, DATA_DIR, PROJECTS_DIR, WEB_DIR, ffmpeg)
@@ -57,6 +57,47 @@ class AdTextIn(BaseModel):
     background: str = "#00000000"
     font_size: int = 64
     name: str = ""
+
+
+class TikTokSettingsIn(BaseModel):
+    times: Optional[Any] = None
+    jitter_min: Optional[int] = None
+    min_lead_min: Optional[int] = None
+    mode: Optional[str] = None
+    template: Optional[str] = None
+    fixed_tags: Optional[str] = None
+    include_series_part: Optional[bool] = None
+    series_part_style: Optional[str] = None
+    max_tags: Optional[int] = None
+    delay_sec: Optional[int] = None
+    browser_minimized: Optional[bool] = None
+    job_timeout_min: Optional[int] = None
+
+
+class TikTokLoginIn(BaseModel):
+    cookies_json: Optional[str] = None
+    timeout_sec: int = 180
+
+
+class TikTokEnqueueIn(BaseModel):
+    project_id: str
+    clip_ids: Optional[List[str]] = None
+    series_tag: Optional[str] = None
+    start_part: int = 1
+    mode: Optional[str] = None
+
+
+class TikTokJobPatchIn(BaseModel):
+    caption: Optional[str] = None
+    scheduled_at: Optional[float] = None
+    mode: Optional[str] = None
+    series_tag: Optional[str] = None
+    part_num: Optional[int] = None
+    status: Optional[str] = None
+
+
+class TikTokRunIn(BaseModel):
+    limit: int = 20
 
 
 class AdRenameIn(BaseModel):
@@ -1621,6 +1662,137 @@ def project_zip(pid: str) -> FileResponse:
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(400, str(exc)) from exc
     return FileResponse(dest, filename="vertcut_clips.zip", media_type="application/zip")
+
+
+_TIKTOK_LOGIN_LOCK = threading.Lock()
+_TIKTOK_LOGIN_STATE: Dict[str, Any] = {"running": False, "last": None}
+
+
+def _tiktok_payload() -> Dict[str, Any]:
+    acc = tiktok.ensure_account()
+    summary = tiktok.queue_summary(acc["id"])
+    jobs_list = db.list_publish_jobs(acc["id"])
+    with _TIKTOK_LOGIN_LOCK:
+        login_running = bool(_TIKTOK_LOGIN_STATE["running"])
+        last_login = _TIKTOK_LOGIN_STATE["last"]
+    return {
+        "account": acc,
+        "summary": summary,
+        "jobs": jobs_list,
+        "worker_running": tiktok.is_worker_running(acc["id"]),
+        "worker_status": tiktok.worker_status(acc["id"]),
+        "login_running": login_running,
+        "last_login": last_login,
+    }
+
+
+@app.get("/api/tiktok")
+def api_tiktok_state() -> Dict[str, Any]:
+    return _tiktok_payload()
+
+
+@app.post("/api/tiktok/settings")
+def api_tiktok_settings(body: TikTokSettingsIn) -> Dict[str, Any]:
+    acc = tiktok.ensure_account()
+    merged = {**acc["settings"], **body.model_dump(exclude_none=True)}
+    normalized = tiktok.normalize_settings(merged)
+    db.update_publish_account(acc["id"], settings=normalized)
+    return {"ok": True, **_tiktok_payload()}
+
+
+@app.post("/api/tiktok/reschedule")
+def api_tiktok_reschedule() -> Dict[str, Any]:
+    rescheduled = tiktok.reschedule_queued_jobs()
+    return {"ok": True, "rescheduled": rescheduled, **_tiktok_payload()}
+
+
+@app.post("/api/tiktok/login")
+async def api_tiktok_login(body: TikTokLoginIn) -> Dict[str, Any]:
+    acc = tiktok.ensure_account()
+    raw_cookies = (body.cookies_json or "").strip() or None
+    if raw_cookies:
+        try:
+            res = await run_in_threadpool(
+                tiktok.open_login_or_probe,
+                acc["id"],
+                cookies_raw=raw_cookies,
+                timeout_sec=max(10, min(60, int(body.timeout_sec))),
+            )
+            return {"ok": bool(res.get("ok")), "result": res, **_tiktok_payload()}
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(400, str(exc)) from exc
+
+    with _TIKTOK_LOGIN_LOCK:
+        if _TIKTOK_LOGIN_STATE["running"]:
+            return {"ok": True, "started": False, "message": "Окно Chrome уже открыто", **_tiktok_payload()}
+        _TIKTOK_LOGIN_STATE["running"] = True
+        _TIKTOK_LOGIN_STATE["last"] = None
+
+    def _run_login() -> None:
+        try:
+            res = tiktok.open_login_or_probe(acc["id"], timeout_sec=max(30, min(300, int(body.timeout_sec))))
+        except Exception as exc:  # noqa: BLE001
+            res = {"ok": False, "status": "error", "message": str(exc)}
+        with _TIKTOK_LOGIN_LOCK:
+            _TIKTOK_LOGIN_STATE["running"] = False
+            _TIKTOK_LOGIN_STATE["last"] = res
+
+    threading.Thread(target=_run_login, name="tiktok-login", daemon=True).start()
+    return {"ok": True, "started": True, **_tiktok_payload()}
+
+
+@app.post("/api/tiktok/enqueue")
+def api_tiktok_enqueue(body: TikTokEnqueueIn) -> Dict[str, Any]:
+    try:
+        res = tiktok.enqueue_project_clips(
+            body.project_id,
+            clip_ids=body.clip_ids,
+            series_tag=body.series_tag,
+            start_part=body.start_part,
+            mode=body.mode,
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"ok": True, **res, **_tiktok_payload()}
+
+
+@app.patch("/api/tiktok/jobs/{job_id}")
+def api_tiktok_patch_job(job_id: str, body: TikTokJobPatchIn) -> Dict[str, Any]:
+    job = db.get_publish_job(job_id)
+    if not job:
+        raise HTTPException(404, "Задача публикации не найдена")
+    patch = body.model_dump(exclude_none=True)
+    if "mode" in patch and patch["mode"] not in tiktok.VALID_MODES:
+        raise HTTPException(400, "Недопустимый режим публикации")
+    if "caption" in patch:
+        patch["caption"] = str(patch["caption"])[:tiktok.TIKTOK_CAPTION_MAX_CHARS]
+    if "scheduled_at" in patch and job.get("status") != "uploaded":
+        chosen_mode = patch.get("mode", job.get("mode"))
+        if chosen_mode == "publish":
+            patch["status"] = "queued"
+        else:
+            patch["status"] = (
+                "queued"
+                if tiktok.is_within_schedule_window(float(patch["scheduled_at"]))
+                else "waiting_window"
+            )
+        patch["error"] = None
+    db.update_publish_job(job_id, **patch)
+    return {"ok": True, "job": db.get_publish_job(job_id), **_tiktok_payload()}
+
+
+@app.delete("/api/tiktok/jobs/{job_id}")
+def api_tiktok_delete_job(job_id: str) -> Dict[str, Any]:
+    if not db.delete_publish_job(job_id):
+        raise HTTPException(404, "Задача публикации не найдена")
+    return {"ok": True, **_tiktok_payload()}
+
+
+@app.post("/api/tiktok/run")
+def api_tiktok_run(body: Optional[TikTokRunIn] = None) -> Dict[str, Any]:
+    limit = body.limit if body else 20
+    started = tiktok.start_queue_worker(limit=limit)
+    return {"ok": True, "started": started, **_tiktok_payload()}
 
 
 @app.get("/")

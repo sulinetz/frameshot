@@ -1,4 +1,5 @@
 @echo off
+chcp 65001 >nul
 setlocal
 cd /d "%~dp0"
 
@@ -12,12 +13,12 @@ if errorlevel 1 (
   exit /b 1
 )
 
-echo [VertCut] ставлю Python 3.12...
+echo [FrameShot] ставлю Python 3.12...
 winget install -e --id Python.Python.3.12 --accept-source-agreements --accept-package-agreements
 
-echo [VertCut] ставлю WebView2 Runtime...
+echo [FrameShot] ставлю WebView2 Runtime...
 winget install -e --id Microsoft.EdgeWebView2Runtime --accept-source-agreements --accept-package-agreements
 
 echo.
-echo [VertCut] запускаю установку зависимостей и приложение...
+echo [FrameShot] запускаю установку зависимостей и приложение...
 call run_windows.bat

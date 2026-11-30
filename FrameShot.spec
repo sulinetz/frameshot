@@ -1,4 +1,4 @@
-"""Сборка VertCut для macOS (Apple Silicon) и Windows 10/11 (x64)."""
+"""Сборка FrameShot для macOS (Apple Silicon) и Windows 10/11 (x64)."""
 import re as _re
 from pathlib import Path as _Path
 
@@ -116,7 +116,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name="VertCut",
+    name="FrameShot",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -124,7 +124,7 @@ exe = EXE(
     console=False,
     argv_emulation=False,
     disable_windowed_traceback=False,
-    icon="assets/VertCut.ico" if IS_WIN else None,
+    icon="assets/FrameShot.ico" if IS_WIN else None,
 )
 
 coll = COLLECT(
@@ -134,15 +134,15 @@ coll = COLLECT(
     strip=False,
     upx=False,
     upx_exclude=[],
-    name="VertCut",
+    name="FrameShot",
 )
 
 if IS_MAC:
     app = BUNDLE(
         coll,
-        name="VertCut.app",
-        icon="assets/VertCut.icns",
-        bundle_identifier="com.vertcut.app",
+        name="FrameShot.app",
+        icon="assets/FrameShot.icns",
+        bundle_identifier="com.frameshot.app",
         version=_APP_VERSION,
         info_plist={
             "CFBundleDisplayName": "FrameShot",
