@@ -1,4 +1,4 @@
-# VertCut — контекст проекта
+# FrameShot — контекст проекта
 
 Локальное Windows-приложение: длинное видео → вертикальные клипы 9:16 с
 субтитрами. Всё офлайн: yt-dlp качает источник, faster-whisper распознаёт речь,
@@ -18,9 +18,9 @@ cd vertcut
 .\.venv-win\Scripts\python.exe -m vertcut --port 8765
 ```
 
-Данные (база, проекты, модели, логи): `%APPDATA%\VertCut`.
+Данные (база, проекты, модели, логи): `%APPDATA%\FrameShot`.
 Тяжёлые проекты можно вынести на другой диск: `VERTCUT_PROJECTS` или строка пути
-в `%APPDATA%\VertCut\projects_dir.txt`. База и модели остаются на системном диске.
+в `%APPDATA%\FrameShot\projects_dir.txt`. База и модели остаются на системном диске.
 Код и окружение: `vertcut\`.
 
 ## Стек
@@ -159,7 +159,7 @@ payload только известные ключи (`CLIP_SETTING_KEYS`). Нов
 
 ## Реклама
 
-- Библиотека общая для всех проектов: `%APPDATA%\VertCut\ads` (или
+- Библиотека общая для всех проектов: `%APPDATA%\FrameShot\ads` (или
   `data/ads` при локальном запуске), `index.json` + файлы.
 - API: `GET/POST /api/ads`, `POST /api/ads/text`, `PATCH/DELETE /api/ads/{id}`,
   `GET /api/ads/{id}/file`.

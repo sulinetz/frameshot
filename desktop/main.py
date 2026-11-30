@@ -1,9 +1,9 @@
-"""Точка входа настольного VertCut для macOS и Windows.
+"""Точка входа настольного FrameShot для macOS и Windows.
 
 Поднимает локальный сервер в фоновом потоке и открывает окно WebView
 (WKWebView на macOS, EdgeChromium/WebView2 на Windows).
 Данные (проекты, модель, БД) хранятся в папке приложения:
-macOS — ~/Library/Application Support/VertCut, Windows — %APPDATA%\\VertCut.
+macOS — ~/Library/Application Support/FrameShot, Windows — %APPDATA%\\FrameShot.
 """
 from __future__ import annotations
 
@@ -98,7 +98,7 @@ class DesktopApi:
         self.data_dir = data_dir
 
     def _downloads(self) -> Path:
-        folder = downloads_dir() / "VertCut"
+        folder = downloads_dir() / "FrameShot"
         folder.mkdir(parents=True, exist_ok=True)
         return folder
 
@@ -111,7 +111,7 @@ class DesktopApi:
 
         Возвращает Path, None (пользователь закрыл диалог) или "unavailable",
         когда окно ещё не готово/платформа не умеет диалог — тогда сохраняем
-        в Загрузки/VertCut без вопроса.
+        в Загрузки/FrameShot без вопроса.
         """
         try:
             import webview
@@ -174,7 +174,7 @@ class DesktopApi:
         ready = [c for c in db.list_clips(clip["project_id"]) if c["status"] == "ready"]
         name = next((name for c, name in utils.named_exports(ready, order) if c["id"] == clip_id), None)
         name = name or f"{utils.safe_filename(clip.get('title') or 'clip')}.mp4"
-        # VERTCUT_ASK_SAVE=0 — сохранять молча в Загрузки/VertCut (пакетный экспорт).
+        # VERTCUT_ASK_SAVE=0 — сохранять молча в Загрузки/FrameShot (пакетный экспорт).
         target = self._ask_target(name) if self._ask_enabled() else "unavailable"
         if target is None:
             return {"ok": False, "cancelled": True}
@@ -195,12 +195,12 @@ class DesktopApi:
         project = db.get_project(project_id)
         if not project:
             return {"ok": False, "error": "Проект не найден"}
-        archive = PROJECTS_DIR / project_id / f"vertcut_{project_id}.zip"
+        archive = PROJECTS_DIR / project_id / f"frameshot_{project_id}.zip"
         try:
             pipeline.export_zip(project_id, archive)
         except Exception as exc:  # noqa: BLE001
             return {"ok": False, "error": str(exc)[:300]}
-        name = f"vertcut_{self._safe(project.get('title') or 'clips')}.zip"
+        name = f"frameshot_{self._safe(project.get('title') or 'clips')}.zip"
         target = self._ask_target(name) if self._ask_enabled() else "unavailable"
         if target is None:
             return {"ok": False, "cancelled": True}
@@ -504,7 +504,7 @@ def main() -> None:
     lock = _acquire_instance_lock(data_dir)
     if lock is None:
         try:
-            print("VertCut уже запущен — второй экземпляр не нужен", flush=True)
+            print("FrameShot уже запущен — второй экземпляр не нужен", flush=True)
         except Exception:
             pass
         return

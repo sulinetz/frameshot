@@ -93,7 +93,7 @@ def _hls_url(url: str, browser: Optional[str] = None) -> str:
 
 
 def _http_get(url: str, timeout: float = 25.0) -> bytes:
-    req = urllib.request.Request(url, headers={"User-Agent": "VertCut/1.1",
+    req = urllib.request.Request(url, headers={"User-Agent": "FrameShot/1.1",
                                                "Accept": "*/*"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return resp.read()

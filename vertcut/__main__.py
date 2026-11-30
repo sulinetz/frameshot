@@ -6,7 +6,7 @@ import os
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="VertCut")
+    parser = argparse.ArgumentParser(description="FrameShot")
     parser.add_argument("--host", default=os.environ.get("VERTCUT_HOST", "127.0.0.1"))
     parser.add_argument("--port", type=int, default=int(os.environ.get("VERTCUT_PORT", "8765")))
     parser.add_argument("--reload", action="store_true")

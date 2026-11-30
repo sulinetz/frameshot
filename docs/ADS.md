@@ -2,7 +2,7 @@
 
 ## Библиотека
 
-Глобальная, `%APPDATA%\VertCut\ads` (или `DATA_DIR/ads`):
+Глобальная, `%APPDATA%\FrameShot\ads` (или `DATA_DIR/ads`):
 
 - `index.json` — метаданные под `threading.RLock`, запись атомарная;
 - файлы `{id}.png`, `{id}.mp4`, …; проект хранит только id;

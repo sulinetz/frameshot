@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Запуск VertCut: ./run.sh  (опционально --port 8765)
+# Запуск FrameShot: ./run.sh  (опционально --port 8765)
 set -euo pipefail
 cd "$(dirname "$0")"
 

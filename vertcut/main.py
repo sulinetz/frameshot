@@ -1,4 +1,4 @@
-"""FastAPI-приложение VertCut."""
+"""FastAPI-приложение FrameShot."""
 from __future__ import annotations
 
 import json
@@ -292,7 +292,7 @@ async def _stream_upload(file: UploadFile, target: Path, limit: int,
 
 # CORS не нужен: страница отдаётся с того же origin, что и API. Без него чужая
 # вкладка в браузере не может дёргать локальный сервер (SSRF/забивка диска).
-app = FastAPI(title="VertCut", version=__version__, lifespan=_lifespan)
+app = FastAPI(title="FrameShot", version=__version__, lifespan=_lifespan)
 
 
 @app.middleware("http")
@@ -1663,12 +1663,12 @@ def project_zip(pid: str) -> FileResponse:
     project = db.get_project(pid)
     if not project:
         raise HTTPException(404, "Проект не найден")
-    dest = PROJECTS_DIR / pid / f"vertcut_{pid}.zip"
+    dest = PROJECTS_DIR / pid / f"frameshot_{pid}.zip"
     try:
         pipeline.export_zip(pid, dest)
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(400, str(exc)) from exc
-    return FileResponse(dest, filename="vertcut_clips.zip", media_type="application/zip")
+    return FileResponse(dest, filename="frameshot_clips.zip", media_type="application/zip")
 
 
 _TIKTOK_LOGIN_LOCK = threading.Lock()

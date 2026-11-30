@@ -1,4 +1,4 @@
-/* VertCut — клиент */
+/* FrameShot — клиент */
 "use strict";
 
 const $ = (sel, root = document) => root.querySelector(sel);

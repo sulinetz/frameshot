@@ -67,7 +67,7 @@
 ## Быстрый старт
 
 ### Вариант 1: готовая сборка для Windows
-Скачайте последний ZIP-архив из [GitHub Releases](https://github.com/sulinetz/frameshot/releases/latest), распакуйте и запустите `VertCut.exe`.
+Скачайте последний ZIP-архив из [GitHub Releases](https://github.com/sulinetz/frameshot/releases/latest), распакуйте и запустите `FrameShot.exe`.
 
 ### Вариант 2: из исходников (1 клик на Windows)
 Нужен **Python 3.11–3.13 x64** и ~2 ГБ на диске:
@@ -120,7 +120,7 @@ python -m venv .venv
 
 | Переменная | По умолчанию | Назначение |
 |---|---|---|
-| `VERTCUT_DATA` | `%APPDATA%\VertCut` | база данных, настройки и модели |
+| `VERTCUT_DATA` | `%APPDATA%\FrameShot` | база данных, настройки и модели |
 | `VERTCUT_PROJECTS` | `<данные>/projects` | папка тяжёлых проектов (можно вынести на другой диск) |
 | `VERTCUT_TEMP` | рядом с проектами | временные файлы ffmpeg и загрузок |
 | `VERTCUT_MAX_UPLOAD_GB` | `0` (без лимита) | ограничение размера загружаемого файла |

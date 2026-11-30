@@ -1,4 +1,4 @@
-"""Рисует иконку VertCut во всех нужных форматах (PNG, ICO, ICNS)."""
+"""Рисует иконку FrameShot во всех нужных форматах (PNG, ICO, ICNS)."""
 from __future__ import annotations
 
 import pathlib
@@ -62,10 +62,10 @@ def main() -> None:
 
     # .ico с набором размеров
     ico_sizes = [(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)]
-    icon.save(ASSETS / "VertCut.ico", sizes=ico_sizes)
+    icon.save(ASSETS / "FrameShot.ico", sizes=ico_sizes)
 
     # .iconset для macOS
-    iconset = ASSETS / "VertCut.iconset"
+    iconset = ASSETS / "FrameShot.iconset"
     iconset.mkdir(exist_ok=True)
     for base in (16, 32, 128, 256, 512):
         icon.resize((base, base), Image.LANCZOS).save(iconset / f"icon_{base}x{base}.png")
@@ -73,7 +73,7 @@ def main() -> None:
     icon.resize((64, 64), Image.LANCZOS).save(iconset / "icon_64x64.png")
 
     # .icns
-    icns = ASSETS / "VertCut.icns"
+    icns = ASSETS / "FrameShot.icns"
     try:
         icon.save(icns, format="ICNS")
         print("icns: Pillow")
@@ -95,7 +95,7 @@ def main() -> None:
         icns_file.write(str(icns))
         print("icns: icnsutil")
 
-    print("готово:", (ASSETS / "VertCut.ico").stat().st_size, "байт ico")
+    print("готово:", (ASSETS / "FrameShot.ico").stat().st_size, "байт ico")
 
 
 if __name__ == "__main__":

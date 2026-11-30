@@ -1,4 +1,4 @@
-"""Обложка репозитория и соцсетей (1280x640) из реальных ассетов VertCut.
+"""Обложка репозитория и соцсетей (1280x640) из реальных ассетов FrameShot.
 
 Запуск: python tools/make_social_preview.py
 Результат: docs/github/social-preview.png
@@ -103,7 +103,7 @@ def main() -> None:
     ImageDraw.Draw(lm).rounded_rectangle([0, 0, 65, 65], radius=18, fill=255)
     canvas.paste(logo, (64, 50), lm)
     draw = ImageDraw.Draw(canvas)
-    draw.text((144, 60), "VertCut", font=ImageFont.truetype(str(FONT_BOLD), 42),
+    draw.text((144, 60), "FrameShot", font=ImageFont.truetype(str(FONT_BOLD), 42),
               fill=(255, 255, 255, 255))
 
     title = ImageFont.truetype(str(FONT_BOLD), 56)
@@ -121,7 +121,7 @@ def main() -> None:
     chip(draw, x + 12, 390, "без подписок", chip_font)
 
     foot = ImageFont.truetype(str(FONT_TEXT), 20)
-    draw.text((64, 552), "github.com/sulinetz/vertcut", font=foot,
+    draw.text((64, 552), "github.com/sulinetz/frameshot", font=foot,
               fill=(207, 201, 226, 255))
 
     # Телефон с вертикальным кадром.

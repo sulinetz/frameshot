@@ -5,7 +5,7 @@
 а не создавать нагрузку. Результат кешируется в `data/update.json`, поэтому
 офлайн-запуск ничего не ждёт и не падает.
 
-Что уходит наружу: только `GET /releases/latest` с User-Agent `VertCut/<версия>`.
+Что уходит наружу: только `GET /releases/latest` с User-Agent `FrameShot/<версия>`.
 Ни видео, ни пути, ни настройки не отправляются. Отключается переменной
 `VERTCUT_UPDATE_CHECK=0` или через `POST /api/update/settings`.
 """
@@ -142,7 +142,7 @@ def payload() -> Dict[str, Any]:
 
 def _fetch(url: str) -> Optional[Dict[str, Any]]:
     request = urllib.request.Request(url, headers={
-        "User-Agent": f"VertCut/{__version__}",
+        "User-Agent": f"FrameShot/{__version__}",
         "Accept": "application/vnd.github+json",
     })
     with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
