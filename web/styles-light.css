@@ -913,6 +913,8 @@ select option, select optgroup { background: #16161c; color: var(--text); }
 .error-box { color: #ffc9c5; background: rgba(255, 69, 58, 0.1); border: 1px solid rgba(255, 69, 58, 0.28); }
 .warn-box { color: #ffe9a3; background: rgba(255, 214, 10, 0.08); border: 1px solid rgba(255, 214, 10, 0.24); }
 .warn-box strong, .error-box strong { color: #fff; }
+.source-note { margin: 12px 0 0; }
+.source-note .warn-box { margin: 0; }
 
 .section-title { display: flex; align-items: center; justify-content: space-between; margin: 6px 0 14px; }
 .section-title h3 { margin: 0; font-size: 15px; font-weight: 650; color: var(--muted); letter-spacing: -0.01em; }

@@ -275,8 +275,13 @@ def _update(pid: str, **fields: Any) -> None:
     db.update_project(pid, **fields)
 
 
-def _heartbeat(pid: str, label: str):
-    """Обновляет этап раз в 5 секунд, чтобы интерфейс не выглядел зависшим."""
+def _heartbeat(pid: str, label):
+    """Обновляет этап раз в 5 секунд, чтобы интерфейс не выглядел зависшим.
+
+    ``label`` — строка или функция без аргументов: пока модель распознавания
+    качается, текст этапа должен меняться («Скачиваю модель… 120 из 460 МБ»),
+    а не затираться общим «Распознавание речи».
+    """
     import threading
 
     stop = threading.Event()
@@ -286,13 +291,41 @@ def _heartbeat(pid: str, label: str):
         while not stop.wait(5):
             try:
                 # Только этап: статус и прогресс остаются за рабочим потоком.
-                db.set_stage_if_active(pid, f"{label} · {int(time.time() - started)} с")
+                text = label() if callable(label) else label
+                db.set_stage_if_active(pid, f"{text} · {int(time.time() - started)} с")
             except Exception:
                 pass
 
     thread = threading.Thread(target=run, daemon=True)
     thread.start()
     return stop, thread
+
+
+def _asr_stage_label(profile: str = "", model: str = ""):
+    """Текст этапа распознавания: отдельно загрузка модели, отдельно работа.
+
+    Пока модель не скачана, честно показываем загрузку и её объём — иначе
+    пользователь видит «Распознавание речи» и не понимает, почему нет
+    субтитров и почему так долго.
+    """
+    def label() -> str:
+        try:
+            info = transcribe.model_status(profile, model)
+        except Exception:  # noqa: BLE001 — этап не должен ронять обработку
+            return "Распознавание речи"
+        if info.get("cached"):
+            return "Распознавание речи"
+        size = int(info.get("size_mb") or 0)
+        partial = int(info.get("partial_mb") or 0)
+        if size > 0:
+            partial = min(partial, size)
+        if partial > 0 and size > 0:
+            percent = int(round(partial * 100.0 / size))
+            return (f"Скачиваю модель распознавания речи · "
+                    f"{partial} из {size} МБ ({percent}%)")
+        return "Скачиваю модель распознавания речи (один раз)"
+
+    return label
 
 
 def _download_phase(pid: str, project: Dict[str, Any], opts: Dict[str, Any],
@@ -481,8 +514,10 @@ def _prepare_segments(pid: str, project: Dict[str, Any], opts: Dict[str, Any],
     if select == "even" and not opts.get("subtitles") and not opts.get("export_subs"):
         progress(0.55, "Нарезка на равные части")
     else:
-        progress(0.32, "Распознавание речи")
-        stop_hb, hb_thread = _heartbeat(pid, "Распознавание речи")
+        stage_label = _asr_stage_label(opts.get("asr_profile") or "",
+                                       opts.get("whisper_model") or "")
+        progress(0.32, stage_label())
+        stop_hb, hb_thread = _heartbeat(pid, stage_label)
         try:
             transcript = transcribe.transcribe(
                 audio["path"], workdir, language=opts.get("language") or None,
@@ -871,11 +906,10 @@ def process_project(pid: str) -> None:
                 progress(0.35, "Использую сохранённое распознавание")
                 transcript = cached
             else:
-                progress(0.05, "Распознавание речи")
-                if not transcribe.model_cached(opts.get("asr_profile") or "",
-                                               opts.get("whisper_model") or ""):
-                    progress(0.05, "Скачиваю модель распознавания речи (один раз)")
-                stop_hb, hb_thread = _heartbeat(pid, "Распознавание речи")
+                stage_label = _asr_stage_label(opts.get("asr_profile") or "",
+                                               opts.get("whisper_model") or "")
+                progress(0.05, stage_label())
+                stop_hb, hb_thread = _heartbeat(pid, stage_label)
                 try:
                     if dub is not None:
                         # Дубляж: распознаём русский звук; его время сдвинуто на offset.

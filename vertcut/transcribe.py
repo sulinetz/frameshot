@@ -168,18 +168,159 @@ def _prompt_echo(text: str, prompt: Optional[str] = None) -> bool:
     return hits / len(words) >= 0.7
 
 
+# Ожидаемый размер модели в мебибайтах (как считает `partial_mb`) — чтобы
+# честно предупредить, сколько качать, ещё до начала загрузки.
+MODEL_SIZES_MB: Dict[str, int] = {
+    "tiny": 72, "base": 138, "small": 461, "medium": 1460,
+    "large-v3": 2950, "large-v3-turbo": 1550,
+}
+
+_DOWNLOAD_LOCK = threading.Lock()
+_DOWNLOAD_STATE: Dict[str, Dict[str, Any]] = {}
+
+
+def _set_download_state(name: str, running: bool, error: str = "") -> None:
+    """Отметка «модель качается» — общая и для кнопки, и для обработки видео."""
+    with _DOWNLOAD_LOCK:
+        state = _DOWNLOAD_STATE.setdefault(name, {})
+        state["running"] = running
+        if running:
+            state["started"] = time.time()
+        else:
+            state["finished"] = time.time()
+        if error:
+            state["error"] = error
+
+
+def _repo_folders(name: str) -> List[Path]:
+    """Папки кэша HuggingFace для модели.
+
+    У large-v3-turbo репозиторий не Systran, поэтому одного шаблона
+    ``models--Systran--…`` мало: берём официальное имя из faster-whisper,
+    а Systran оставляем запасным вариантом для старых загрузок.
+    """
+    repos: List[str] = []
+    try:
+        from faster_whisper.utils import _MODELS
+
+        repo = _MODELS.get(name)
+        if repo:
+            repos.append(repo)
+    except Exception:  # noqa: BLE001 — библиотека может отсутствовать
+        pass
+    fallback = f"Systran/faster-whisper-{name}"
+    if fallback not in repos:
+        repos.append(fallback)
+    return [MODELS_DIR / ("models--" + repo.replace("/", "--")) for repo in repos]
+
+
+def _partial_download_bytes(folder: Path) -> int:
+    """Сколько байт уже скачано в текущей попытке.
+
+    HuggingFace после обрывов оставляет несколько ``*.incomplete`` на один и
+    тот же файл (разные etag). Складывать их нельзя: получится «560 из 461».
+    Берём самый большой недокачанный файл каждой группы — это и есть текущая
+    попытка, остальные давно брошены.
+    """
+    largest: Dict[str, int] = {}
+    try:
+        for blob in folder.glob("blobs/*.incomplete"):
+            key = blob.name.split(".", 1)[0]
+            try:
+                size = blob.stat().st_size
+            except OSError:
+                continue
+            if size > largest.get(key, 0):
+                largest[key] = size
+    except OSError:
+        pass
+    return sum(largest.values())
+
+
+def model_status(profile: str = "", model: str = "") -> Dict[str, Any]:
+    """Есть ли модель локально и сколько уже скачано.
+
+    Интерфейсу нужно показать предупреждение «модель не скачана» и
+    предложить загрузку заранее, а не ждать её на первом видео. Поэтому
+    отдаём не только да/нет, но и размер, недокачанные байты и ход загрузки.
+    """
+    name = _model_name(profile, model)
+    local_dir = Path(WHISPER_LOCAL_DIR) if WHISPER_LOCAL_DIR else None
+    local = bool(local_dir and (local_dir / "model.bin").is_file())
+    cached = local
+    partial = 0
+    folders = _repo_folders(name)
+    for folder in folders:
+        try:
+            for path in folder.glob("snapshots/*/model.bin"):
+                try:
+                    if path.stat().st_size > 1024 * 1024:
+                        cached = True
+                        break
+                except OSError:
+                    continue
+        except OSError:
+            pass
+        try:
+            partial += _partial_download_bytes(folder)
+        except OSError:
+            pass
+    with _DOWNLOAD_LOCK:
+        state = dict(_DOWNLOAD_STATE.get(name) or {})
+    size_mb = int(MODEL_SIZES_MB.get(name, 0))
+    partial_mb = round(partial / (1024 * 1024))
+    if size_mb and partial_mb > size_mb:
+        partial_mb = size_mb
+    return {
+        "model": name,
+        "cached": bool(cached),
+        "local": local,
+        "size_mb": size_mb,
+        "partial_mb": partial_mb,
+        "downloading": bool(state.get("running")),
+        "download_error": str(state.get("error") or ""),
+        "path": str(local_dir if local else folders[0]),
+    }
+
+
 def model_cached(profile: str = "", model: str = "") -> bool:
     """Модель уже есть локально (внутри .app или в кэше — сеть не нужна)."""
-    if WHISPER_LOCAL_DIR and (Path(WHISPER_LOCAL_DIR) / "model.bin").is_file():
-        return True
-    try:
-        pattern = f"models--Systran--faster-whisper-{asr_config(profile, model)['model']}"
-        for path in MODELS_DIR.glob(pattern + "/snapshots/*/model.bin"):
-            if path.stat().st_size > 1024 * 1024:
-                return True
-    except Exception:
-        pass
-    return False
+    return bool(model_status(profile, model)["cached"])
+
+
+def start_model_download(profile: str = "", model: str = "") -> Dict[str, Any]:
+    """Скачивает модель в фоне, чтобы не ждать её на первом видео.
+
+    Повторное нажатие не запускает вторую загрузку: HuggingFace и так умеет
+    докачивать, а два потока на одни файлы только мешают друг другу.
+    """
+    name = _model_name(profile, model)
+    with _DOWNLOAD_LOCK:
+        current = _DOWNLOAD_STATE.get(name)
+        already = bool(current and current.get("running"))
+        if not already:
+            _DOWNLOAD_STATE[name] = {"running": True, "started": time.time(), "error": ""}
+    if already:
+        return model_status(profile, model)
+
+    def worker() -> None:
+        error = ""
+        try:
+            from faster_whisper.utils import download_model
+
+            download_model(name, cache_dir=str(MODELS_DIR))
+        except Exception as exc:  # noqa: BLE001 — сообщаем в интерфейс
+            error = str(exc)[:300]
+            print(f"[whisper] не удалось скачать модель {name}: {error}",
+                  file=sys.stderr, flush=True)
+        finally:
+            with _DOWNLOAD_LOCK:
+                _DOWNLOAD_STATE.setdefault(name, {}).update(
+                    {"running": False, "error": error, "finished": time.time()})
+
+    threading.Thread(target=worker, name=f"whisper-download-{name}",
+                     daemon=True).start()
+    return model_status(profile, model)
 
 
 def model_available() -> bool:
@@ -356,26 +497,35 @@ def _get_model(long_audio: bool = False, config: Optional[Dict[str, Any]] = None
         model_ref = str(local_dir) if local_dir and (local_dir / "model.bin").is_file() else name
         last_exc = None
         model = None
-        for device, compute in candidates:
-            try:
-                model = WhisperModel(
-                    model_ref,
-                    device=device,
-                    compute_type=compute,
-                    download_root=str(MODELS_DIR),
-                )
-                model._vc_device = device  # type: ignore[attr-defined]
-                with _DEVICE_LOCK:
-                    _ACTIVE.update({"device": device, "compute": compute, "reason": ""})
-                _MODEL_KEY = (name, device, compute)
-                break
-            except Exception as exc:  # noqa: BLE001
-                last_exc = exc
-                model = None
-                print(f"[whisper] {device}/{compute} недоступен: {str(exc)[:200]}",
-                      file=sys.stderr, flush=True)
-                with _DEVICE_LOCK:
-                    _ACTIVE["reason"] = f"{device}/{compute}: {str(exc)[:120]}"
+        # Обработка видео тоже качает модель (а не только кнопка «Скачать»).
+        # Отмечаем это, чтобы интерфейс не писал «не скачана, но распознаёт».
+        downloading = model_ref == name and not model_cached(model=name)
+        if downloading:
+            _set_download_state(name, True)
+        try:
+            for device, compute in candidates:
+                try:
+                    model = WhisperModel(
+                        model_ref,
+                        device=device,
+                        compute_type=compute,
+                        download_root=str(MODELS_DIR),
+                    )
+                    model._vc_device = device  # type: ignore[attr-defined]
+                    with _DEVICE_LOCK:
+                        _ACTIVE.update({"device": device, "compute": compute, "reason": ""})
+                    _MODEL_KEY = (name, device, compute)
+                    break
+                except Exception as exc:  # noqa: BLE001
+                    last_exc = exc
+                    model = None
+                    print(f"[whisper] {device}/{compute} недоступен: {str(exc)[:200]}",
+                          file=sys.stderr, flush=True)
+                    with _DEVICE_LOCK:
+                        _ACTIVE["reason"] = f"{device}/{compute}: {str(exc)[:120]}"
+        finally:
+            if downloading:
+                _set_download_state(name, False)
         if model is None:
             raise TranscriptionError(
                 "Локальная модель распознавания речи недоступна. "

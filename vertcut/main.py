@@ -51,6 +51,10 @@ class AppSettingsIn(BaseModel):
     clear_polza_key: bool = False
 
 
+class WhisperModelIn(BaseModel):
+    model: Optional[str] = None
+
+
 class AdTextIn(BaseModel):
     text: str
     color: str = "#FFFFFF"
@@ -405,6 +409,7 @@ def health() -> Dict[str, Any]:
         "ffmpeg": ok_ffmpeg,
         "whisper": transcribe.model_available(),
         "model": transcribe.model_cached(),
+        "model_info": transcribe.model_status(),
         "device": transcribe.device_info(),
         "projects": db.count_projects(),
         "max_upload_bytes": MAX_UPLOAD_BYTES,
@@ -497,6 +502,18 @@ def app_settings_models(provider: Optional[str] = None) -> Dict[str, Any]:
 @app.post("/api/app-settings/check")
 def app_settings_check(body: CheckKeyIn) -> Dict[str, Any]:
     return semantic.check_key(body.provider)
+
+
+@app.get("/api/whisper/status")
+def whisper_status(model: Optional[str] = None) -> Dict[str, Any]:
+    """Наличие локальной модели распознавания речи для интерфейса."""
+    return transcribe.model_status(model=model or "")
+
+
+@app.post("/api/whisper/prepare")
+def whisper_prepare(body: WhisperModelIn = WhisperModelIn()) -> Dict[str, Any]:
+    """Скачать модель заранее, не дожидаясь первого видео."""
+    return transcribe.start_model_download(model=body.model or "")
 
 
 @app.get("/api/fonts")

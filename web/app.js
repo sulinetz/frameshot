@@ -470,7 +470,7 @@ function applyTheme(mode) {
   localStorage.setItem(THEME_KEY, theme);
   document.documentElement.dataset.theme = theme;
   const link = document.getElementById("themeCss");
-  if (link) link.href = theme === "light" ? "/static/styles-light.css?v=17" : "/static/styles.css?v=39";
+  if (link) link.href = theme === "light" ? "/static/styles-light.css?v=18" : "/static/styles.css?v=40";
   const label = document.getElementById("themeLabel");
   if (label) label.textContent = theme === "light" ? "Тёмная тема" : "Светлая тема";
   $$('input[name="wzTheme"]').forEach((el) => { el.checked = el.value === theme; });
@@ -502,6 +502,8 @@ const state = {
   mainKey: "",
   health: null,
   system: null,
+  whisperInfo: null,
+  whisperPoll: null,
   probeOpen: false,
   probeUrl: "",
   probeData: null,
@@ -704,6 +706,7 @@ function heroHTML() {
       <input id="urlInput" type="text" placeholder="https://youtube.com/watch?v=… или https://twitch.tv/videos/…" autocomplete="off" spellcheck="false" />
       <button class="btn-primary" id="startBtn">${wizard ? "Далее" : "Сделать нарезки"}</button>
     </div>
+    <div id="urlSourceNote" class="source-note hidden"></div>
     <div class="upload-row">
       <span>или</span>
       <button class="link-btn" id="uploadBtn">загрузите видеофайлом</button>
@@ -715,7 +718,8 @@ function heroHTML() {
       <button class="link-btn" id="subsBtn">приложите субтитры</button>
       <span id="pendingSubs" class="pending-file hidden"></span>
     </div>
-    <div class="hero-note">Twitch: VOD или клип. Прямой эфир — на вкладке «Прямой эфир» слева.</div>
+    <div id="heroWhisper" class="source-note hidden"></div>
+    <div class="hero-note">Twitch: VOD или клип. Прямой эфир — на вкладке «Прямой эфир» слева. YouTube и Twitch в России замедлены: без VPN скачивание может обрываться или не начинаться.</div>
     ${wizard ? `<div class="wz-start">
       <label class="mini-field"><span>Доступ к источнику</span>
         <select id="startCookies">
@@ -1282,12 +1286,16 @@ function bindHero() {
   const urlInput = $("#urlInput");
   if (urlInput) urlInput.addEventListener("keydown", (e) => { if (e.key === "Enter") submitLink(); });
   if (urlInput) urlInput.addEventListener("input", () => {
+    renderUrlSourceNote();
     if (!urlInput.value.trim()) return;
     state.pendingFile = null;
     updatePendingChip();
     const btn = $("#startBtn");
     if (btn) btn.textContent = "Сделать нарезки";
   });
+  if (urlInput) urlInput.addEventListener("change", renderUrlSourceNote);
+  renderUrlSourceNote();
+  renderWhisperBanner();
   const chip = $("#pendingFile");
   if (chip) chip.addEventListener("click", () => {
     state.pendingFile = null;
@@ -1429,6 +1437,151 @@ function heroOptions() {
   };
 }
 
+/* ---------- Проверка модели распознавания (Whisper) ---------- */
+
+// Нужен ли этому запуску Whisper: «умные моменты», «экшен» и любые субтитры
+// без готового файла — это распознавание речи. Режим «просто порезать» — нет.
+function whisperNeeded(opts) {
+  const o = opts || {};
+  const select = o.select || "smart";
+  if (select !== "even" && select !== "action") return true;
+  return Boolean(o.subtitles) || Boolean(o.export_subs) || o.subtitle_source === "whisper";
+}
+
+function whisperInfoFromHealth() {
+  return state.whisperInfo || (state.health && state.health.model_info) || null;
+}
+
+function applyWhisperInfo(info) {
+  if (!info) return;
+  state.whisperInfo = info;
+  if (state.health) state.health.model_info = info;
+}
+
+async function fetchWhisperStatus(model) {
+  const query = model ? `?model=${encodeURIComponent(model)}` : "";
+  const info = await api("/api/whisper/status" + query);
+  applyWhisperInfo(info);
+  return info;
+}
+
+function whisperSizeText(info) {
+  const mb = Number(info && info.size_mb) || 0;
+  return mb > 0 ? `~${formatSize(mb)}` : "несколько сотен МБ";
+}
+
+function renderWhisperBanner() {
+  const box = $("#heroWhisper");
+  if (!box) return;
+  const info = whisperInfoFromHealth();
+  if (!info || info.cached) {
+    box.classList.add("hidden");
+    box.innerHTML = "";
+    return;
+  }
+  const partial = info.partial_mb > 0
+    ? ` Прошлая загрузка прервалась — уже скачано ${formatSize(info.partial_mb)}.`
+    : "";
+  if (info.downloading) {
+    box.innerHTML = `<div class="warn-box"><span class="spinner"></span> <strong>Скачиваю модель «${esc(info.model)}».</strong> ${whisperSizeText(info)} — можно продолжать работу, нарезка запустится после загрузки.${partial}</div>`;
+  } else {
+    box.innerHTML = `<div class="warn-box"><strong>Модель распознавания Whisper не скачана.</strong>
+      Для «умных моментов» и субтитров нужна модель «${esc(info.model)}» (${whisperSizeText(info)}).
+      Она скачается автоматически при запуске первого видео.${partial}
+      <button type="button" class="link-btn" data-whisper-download="1">Скачать сейчас</button>
+      <br><span class="opt-hint">Если загрузка обрывается или висит на нуле — включите VPN:
+      сервер HuggingFace из России тоже часто недоступен.</span></div>`;
+    const btn = box.querySelector("[data-whisper-download]");
+    if (btn) btn.addEventListener("click", () => startWhisperDownload(info.model, renderWhisperBanner));
+  }
+  box.classList.remove("hidden");
+}
+
+async function startWhisperDownload(model, onUpdate) {
+  if (state.whisperPoll) clearInterval(state.whisperPoll);
+  try {
+    const info = await api("/api/whisper/prepare", {
+      method: "POST",
+      body: JSON.stringify({ model: model || "" })
+    });
+    applyWhisperInfo(info);
+    if (onUpdate) onUpdate(info);
+    toast(`Скачиваю модель «${model || (info && info.model) || "whisper"}» — это займёт время`);
+  } catch (err) {
+    toast(err.message || "Не удалось начать загрузку модели", "err");
+    return;
+  }
+  state.whisperPoll = setInterval(async () => {
+    let info = null;
+    try { info = await fetchWhisperStatus(model); } catch (_) { info = null; }
+    if (onUpdate) onUpdate(info);
+    renderWhisperBanner();
+    if (!info || info.cached || !info.downloading) {
+      clearInterval(state.whisperPoll);
+      state.whisperPoll = null;
+      if (info && info.cached) toast("Модель распознавания скачана");
+      else if (info && info.download_error) toast(`Модель не скачалась: ${info.download_error}`, "err");
+    }
+  }, 5000);
+}
+
+// Предупреждение перед запуском: модель нужна, но её нет. Возвращает true,
+// если пользователь согласен продолжать (или модель уже на месте).
+// Нативный confirm не ломает уже открытые окна (мастер, шаблон, пакет ссылок).
+function whisperStartWarning(opts) {
+  const info = whisperInfoFromHealth();
+  if (!whisperNeeded(opts) || !info || info.cached) return Promise.resolve(true);
+  const partial = info.partial_mb > 0
+    ? `\nПрошлая загрузка прервалась — уже скачано ${formatSize(info.partial_mb)}.`
+    : "";
+  const text = `Модель распознавания Whisper «${info.model}» ещё не скачана (${whisperSizeText(info)}).\n\n`
+    + "Для «умных моментов» и субтитров её нужно скачать. Она загрузится автоматически "
+    + "при обработке этого видео, но это займёт время (зависит от скорости интернета)."
+    + partial
+    + "\n\nСкачать заранее можно в «Настройки → Нейросеть»."
+    + "\nЕсли загрузка обрывается — включите VPN: сервер HuggingFace из России часто недоступен."
+    + "\n\nПродолжить?";
+  return Promise.resolve(window.confirm(text));
+}
+
+/* ---------- Ссылки YouTube и Twitch: предупреждение про VPN ---------- */
+
+const LIMITED_SOURCES = [
+  [/(?:^|[/.])youtu\.be(?:[/:?#]|$)|(?:^|[/.])youtube(?:-nocookie)?\.com(?:[/:?#]|$)/i, "YouTube"],
+  [/(?:^|[/.])twitch\.tv(?:[/:?#]|$)/i, "Twitch"]
+];
+
+function limitedSource(url) {
+  const raw = String(url || "").trim();
+  if (!raw) return "";
+  for (const [re, name] of LIMITED_SOURCES) {
+    if (re.test(raw)) return name;
+  }
+  return "";
+}
+
+function sourceNetworkWarning(url) {
+  const name = limitedSource(url);
+  if (!name) return "";
+  return `<div class="warn-box"><strong>${name} в России замедлен.</strong>
+    Без VPN скачивание может обрываться, идти очень медленно или не начаться вовсе.
+    Если загрузка висит на «Подключаюсь» или падает — включите VPN/прокси и повторите.</div>`;
+}
+
+function renderUrlSourceNote() {
+  const note = $("#urlSourceNote");
+  if (!note) return;
+  const input = $("#urlInput");
+  const html = sourceNetworkWarning(input ? input.value : "");
+  if (!html) {
+    note.classList.add("hidden");
+    note.innerHTML = "";
+    return;
+  }
+  note.innerHTML = html;
+  note.classList.remove("hidden");
+}
+
 async function submitLink() {
   if (state.pendingFile) { startLocalFile(); return; }
   const input = $("#urlInput");
@@ -1486,7 +1639,7 @@ function askQuality(url) {
   }).catch((err) => {
     const body = $("#qualityBody");
     if (!body) return;
-    body.innerHTML = `<div class="tmpl-error">${esc(err.message)}</div>
+    body.innerHTML = `${sourceNetworkWarning(url)}<div class="tmpl-error">${esc(err.message)}</div>
       <button class="btn-ghost" id="qualitySkip">Продолжить без рекомендации (1080p)</button>`;
     $("#qualitySkip").addEventListener("click", () => createFromProbe(1080));
   });
@@ -1505,6 +1658,7 @@ function renderQuality(data) {
   body.innerHTML = `
     <div class="quality-title">${esc(data.title)}</div>
     <div class="quality-meta">${fmtDur(data.duration)} · ${esc(data.uploader || "")}</div>
+    ${sourceNetworkWarning(state.probeUrl)}
     <div class="quality-cards">${cards}</div>
     <label class="toggle eco-row"><input type="checkbox" id="qualityEco"/><span class="track"></span><span>Экономно: сначала анализ, потом только выбранные моменты</span></label>
     <div class="quality-note" id="qualityNote"></div>
@@ -2045,6 +2199,7 @@ function streamHomeHTML() {
       <input id="streamInput" type="text" placeholder="https://www.twitch.tv/канал или https://kick.com/канал" autocomplete="off" spellcheck="false" />
       <button class="btn-primary" id="streamStartBtn">Записать и нарезать</button>
     </div>
+    <div id="streamSourceNote" class="source-note hidden"></div>
   </section>
   <div class="tt-card" style="max-width:860px;margin:0 auto 18px">
     <div class="section-title" style="margin:0"><h3>Параметры нарезки эфира</h3></div>
@@ -2476,6 +2631,7 @@ $("#main").addEventListener("click", async (e) => {
 
   if (action === "retry") {
     if (!state.detail) return;
+    if (!(await whisperStartWarning(state.detail.project.options || {}))) return;
     try {
       await api(`/api/projects/${state.detail.project.id}/retry`, { method: "POST" });
       toast("Запускаю обработку заново");
@@ -3214,6 +3370,12 @@ async function startFromTemplate() {
       btn.disabled = false;
       return;
     }
+    const runOptions = templateOptions();
+    if (!(await whisperStartWarning(runOptions))) {
+      btn.disabled = false;
+      btn.textContent = "Сделать нарезки";
+      return;
+    }
     if (project.status === "draft" && project.url === "local:source") {
       if (!state.pendingFile) {
         btn.disabled = false;
@@ -3231,14 +3393,14 @@ async function startFromTemplate() {
       btn.innerHTML = '<span class="spinner"></span> Запускаю';
       await api(`/api/projects/${project.id}/retry`, {
         method: "POST",
-        body: JSON.stringify({ force_hd: false, prepare_only: false, options: templateOptions() })
+        body: JSON.stringify({ force_hd: false, prepare_only: false, options: runOptions })
       });
       tmplPoll();
       return;
     }
     await api(`/api/projects/${project.id}/start`, {
       method: "POST",
-      body: JSON.stringify({ options: templateOptions() })
+      body: JSON.stringify({ options: runOptions })
     });
     const pid = project.id;
     closeTemplate(true);
@@ -4627,6 +4789,15 @@ $("#tiktokBtn")?.addEventListener("click", () => {
   loadTikTokState();
 });
 
+$("#main").addEventListener("input", (e) => {
+  if (e.target.id !== "streamInput") return;
+  const note = $("#streamSourceNote");
+  if (!note) return;
+  const html = sourceNetworkWarning(e.target.value);
+  note.innerHTML = html;
+  note.classList.toggle("hidden", !html);
+});
+
 $("#main").addEventListener("click", async (e) => {
   if (e.target.closest("#streamStartBtn")) {
     const input = $("#streamInput");
@@ -4641,6 +4812,7 @@ $("#main").addEventListener("click", async (e) => {
       min_dur: Number(($("#liveMinDur") || {}).value || 15),
       max_dur: Number(($("#liveMaxDur") || {}).value || 60),
     };
+    if (!(await whisperStartWarning(streamOpts))) return;
     try {
       const project = await api("/api/streams", { method: "POST", body: JSON.stringify({ url, options: streamOpts }) });
       await loadProjects();
@@ -4915,6 +5087,8 @@ async function checkHealth() {
           ? "Готов · модель скачается при первом видео"
           : `Движок готов · ffmpeg${h.whisper ? " · Whisper" : " · без Whisper"}`)
       : "ffmpeg не найден";
+    applyWhisperInfo(h.model_info || null);
+    renderWhisperBanner();
   } catch (_) {
     $("#health").classList.add("bad");
     $("#healthText").textContent = "Сервер недоступен";
@@ -5094,6 +5268,7 @@ async function saveCurrentPreset() {
 }
 
 async function uploadManyFiles(files) {
+  if (!(await whisperStartWarning(heroOptions()))) return;
   toast(`Загружаю ${files.length} файлов в очередь…`);
   const opts = heroOptions();
   let ok = 0;
@@ -5127,6 +5302,7 @@ function openBatchUrlsModal() {
       <div class="modal-body" style="display:flex;flex-direction:column;gap:12px">
         <div class="opt-hint">Вставьте до 20 ссылок (по одной на строке). Все они запустятся по очереди с выбранным сейчас профилем и настройками.</div>
         <textarea id="batchUrlsInput" rows="7" placeholder="https://youtube.com/watch?v=...\nhttps://www.twitch.tv/videos/..."></textarea>
+        <div id="batchSourceNote" class="source-note hidden"></div>
       </div>
       <div class="modal-foot">
         <button type="button" class="btn-ghost" data-close="1">Отмена</button>
@@ -5134,10 +5310,27 @@ function openBatchUrlsModal() {
       </div>
     </div>`;
   $("#modal").classList.remove("hidden");
+  const batchInput = $("#batchUrlsInput");
+  const batchNote = $("#batchSourceNote");
+  const renderBatchNote = () => {
+    const urls = String((batchInput && batchInput.value) || "");
+    const names = [...new Set(urls.split(/\r?\n/).map((s) => limitedSource(s)).filter(Boolean))];
+    if (!names.length) {
+      batchNote.classList.add("hidden");
+      batchNote.innerHTML = "";
+      return;
+    }
+    batchNote.innerHTML = `<div class="warn-box"><strong>${names.join(" и ")} в России замедлены.</strong>
+      Без VPN часть ссылок может не скачаться или оборваться на середине.
+      Если очередь встанет — включите VPN/прокси и повторите.</div>`;
+    batchNote.classList.remove("hidden");
+  };
+  if (batchInput) batchInput.addEventListener("input", renderBatchNote);
   $("#batchUrlsGo").addEventListener("click", async () => {
     const raw = ($("#batchUrlsInput") || {}).value || "";
     const urls = raw.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
     if (!urls.length) { toast("Добавьте хотя бы одну ссылку", "err"); return; }
+    if (!(await whisperStartWarning(heroOptions()))) return;
     const btn = $("#batchUrlsGo");
     btn.disabled = true;
     try {

@@ -838,6 +838,7 @@
 
   async function next() {
     if (wizard.step < 4) { wizard.step += 1; render(); return; }
+    if (!(await whisperStartWarning(wizard.opts))) return;
     const btn = $("#wzNext");
     btn.disabled = true;
     btn.innerHTML = `<span class="spinner"></span> Запуск`;
@@ -957,6 +958,7 @@
                   <option value="large-v3">large-v3 — лучше для русского, ~3 ГБ</option>
                 </select>
                 <div class="opt-hint">Модель по умолчанию, если в проекте не выбран профиль. Для финальных субтитров на GPU лучше large-v3 или large-v3-turbo.</div>
+                <div class="opt-hint" id="setWhisperState"></div>
               </div>
               <div class="field"><label>Словарь имён и терминов</label>
                 <textarea id="setAsrTerms" rows="3" spellcheck="false" placeholder="Например: OpenAI, GPT-5, Сбер, Kubernetes"></textarea>
@@ -1141,6 +1143,40 @@
       if (whisper) whisper.value = s.whisper_model || "small";
       const terms = $("#setAsrTerms");
       if (terms && document.activeElement !== terms) terms.value = s.asr_terms || "";
+      refreshWhisperState();
+    };
+    /* Наличие модели распознавания: предупреждаем и даём скачать заранее. */
+    const renderWhisperState = (info) => {
+      const hint = $("#setWhisperState");
+      if (!hint) return;
+      if (!info) { hint.textContent = ""; return; }
+      if (info.cached) {
+        hint.textContent = `Модель «${info.model}» уже скачана и готова к работе.`;
+        return;
+      }
+      const partial = info.partial_mb > 0
+        ? ` Уже скачано ${formatSize(info.partial_mb)}.`
+        : "";
+      if (info.downloading) {
+        hint.innerHTML = `<span class="spinner"></span> Скачиваю модель «${esc(info.model)}»
+          (${whisperSizeText(info)})… Это можно свернуть — загрузка идёт в фоне.`;
+        return;
+      }
+      hint.innerHTML = `<span style="color:#ffe9a3">Модель «${esc(info.model)}» ещё не скачана —
+        нужно ${whisperSizeText(info)}.</span> Она загрузится автоматически при первом видео.${esc(partial)}
+        <button type="button" class="link-btn" id="setWhisperDownload">Скачать сейчас</button>
+        <br>Если загрузка обрывается или висит на нуле — включите VPN: сервер HuggingFace
+        из России тоже часто недоступен.`;
+      const dl = $("#setWhisperDownload");
+      if (dl) dl.addEventListener("click", () => {
+        const select = $("#setWhisperModel");
+        startWhisperDownload(select ? select.value : info.model, renderWhisperState);
+      });
+    };
+    const refreshWhisperState = () => {
+      const select = $("#setWhisperModel");
+      const model = select ? select.value : "";
+      return fetchWhisperStatus(model).then(renderWhisperState).catch(() => {});
     };
     const save = () => api("/api/app-settings", {
       method: "POST",
@@ -1160,11 +1196,16 @@
     }).then(applyState).catch((err) => toast(err.message || "Не удалось сохранить", "err"));
     ["#setDeepseekKey", "#setGeminiKey", "#setOpenrouterKey", "#setPolzaKey",
      "#setDeepseekModel", "#setGeminiModel", "#setOpenrouterModel", "#setPolzaModel",
-     "#setWhisperModel", "#setProxy", "#setAsrTerms"]
+     "#setProxy", "#setAsrTerms"]
       .forEach((selector) => {
         const el = $(selector);
         if (el) el.addEventListener("change", save);
       });
+    const whisperSelect = $("#setWhisperModel");
+    if (whisperSelect) whisperSelect.addEventListener("change", () => {
+      save();
+      refreshWhisperState();
+    });
     const check = (provider, button) => {
       const el = $(button);
       if (!el) return;
