@@ -114,27 +114,100 @@ def _first_line(text: str, limit: int = 120) -> str:
     return ""
 
 
+def _is_git_checkout() -> bool:
+    return not getattr(sys, "frozen", False) and (ROOT_DIR / ".git").exists()
+
+
 def _can_apply(state: Dict[str, Any]) -> bool:
     if getattr(sys, "frozen", False) and sys.platform.startswith("win"):
         return bool(state.get("asset_url"))
     return (ROOT_DIR / ".git").exists()
 
 
+def _check_git_updates() -> Dict[str, Any]:
+    """Проверяет новые коммиты в upstream-ветке (только для запуска из .git)."""
+    if not _is_git_checkout():
+        return {}
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    try:
+        fetch = subprocess.run(
+            ["git", "fetch", "--quiet"],
+            cwd=str(ROOT_DIR),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=8,
+        )
+        if fetch.returncode != 0:
+            return {}
+        upstream = subprocess.run(
+            ["git", "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
+            cwd=str(ROOT_DIR),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        if upstream.returncode != 0 or not upstream.stdout.strip():
+            return {}
+        count_proc = subprocess.run(
+            ["git", "rev-list", "--count", "HEAD..@{u}"],
+            cwd=str(ROOT_DIR),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        behind = int((count_proc.stdout or "0").strip() or "0")
+        if behind <= 0:
+            return {"git_behind": 0, "git_latest": "", "git_notes": ""}
+        log_proc = subprocess.run(
+            ["git", "log", "-1", "--format=%h%n%s", "@{u}"],
+            cwd=str(ROOT_DIR),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        lines = (log_proc.stdout or "").splitlines()
+        short_hash = lines[0].strip() if lines else ""
+        subject = lines[1].strip() if len(lines) > 1 else ""
+        return {
+            "git_behind": behind,
+            "git_latest": short_hash,
+            "git_notes": subject,
+        }
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return {}
+
+
 def payload() -> Dict[str, Any]:
     """Текущее состояние для интерфейса: без сети и без ожидания."""
     state = _load()
     latest = state.get("latest") or None
-    available = bool(latest) and is_newer(latest) and enabled()
+    release_available = bool(latest) and is_newer(latest) and enabled()
+    git_behind = int(state.get("git_behind") or 0)
+    git_latest = str(state.get("git_latest") or "").strip()
+    git_available = (
+        not release_available
+        and git_behind > 0
+        and bool(git_latest)
+        and _is_git_checkout()
+        and enabled()
+    )
+    available = release_available or git_available
     return {
         "current": __version__,
         "enabled": enabled(),
         "available": available,
-        "latest": latest,
+        "mode": "git" if git_available else "release",
+        "git_behind": git_behind if git_available else 0,
+        "latest": git_latest if git_available else latest,
         "url": state.get("url") or RELEASES_PAGE,
-        "asset_url": state.get("asset_url") or "",
-        "asset_name": state.get("asset_name") or "",
+        "asset_url": "" if git_available else (state.get("asset_url") or ""),
+        "asset_name": "" if git_available else (state.get("asset_name") or ""),
         "can_apply": available and _can_apply(state),
-        "notes": state.get("notes") or "",
+        "notes": (state.get("git_notes") or "") if git_available else (state.get("notes") or ""),
         "checked_at": state.get("checked_at"),
         "error": state.get("error"),
     }
@@ -190,6 +263,10 @@ def check(force: bool = False) -> Dict[str, Any]:
             # Офлайн и ошибки сети не должны всплывать в интерфейсе: просто
             # запоминаем время попытки, чтобы не долбить API каждые 20 секунд.
             state.update({"checked_at": time.time(), "error": str(exc)[:200]})
+        if _is_git_checkout():
+            git_info = _check_git_updates()
+            if git_info:
+                state.update(git_info)
         _save(state)
     return payload()
 
@@ -233,6 +310,9 @@ def apply_update() -> Dict[str, Any]:
         if proc.returncode != 0:
             err = (proc.stderr or proc.stdout or "git pull завершился с ошибкой").strip()[:240]
             return {"ok": False, "mode": "git", "url": info.get("url"), "message": err}
+        state = _load()
+        state.update({"git_behind": 0, "git_latest": "", "git_notes": ""})
+        _save(state)
         return {
             "ok": True,
             "mode": "git",

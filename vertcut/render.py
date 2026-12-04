@@ -1656,4 +1656,245 @@ def export_clip(clip_path: Path, dest: Path, fmt: str = "mp4",
     return dest
 
 
+def _cut_highlight_part(
+    source: Path,
+    start: float,
+    end: float,
+    part_path: Path,
+    *,
+    fps: float,
+    has_audio: bool,
+    ass_path: Optional[Path] = None,
+    crf: int = 21,
+    encoder: Optional[str] = None,
+) -> Path:
+    """Вырезает одну сцену хайлайта в оригинальном соотношении сторон с нормализованным звуком."""
+    dur = max(0.2, float(end) - float(start))
+    part_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = part_path.with_suffix(".tmp.mp4")
+
+    vf_parts = [
+        f"fps={fps:.3f}",
+        "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+        "format=yuv420p",
+    ]
+    if ass_path and ass_path.exists():
+        vf_parts.append(f"ass='{_esc(ass_path)}'")
+    vf = ",".join(vf_parts)
+
+    cmd = [ffmpeg(), "-y", "-v", "error", "-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", str(source)]
+    if has_audio:
+        cmd += ["-vf", vf, "-af", "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo"]
+    else:
+        cmd += [
+            "-f", "lavfi", "-t", f"{dur:.3f}", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000",
+            "-vf", vf, "-map", "0:v:0", "-map", "1:a:0", "-shortest",
+        ]
+
+    if encoder:
+        cmd += _hw_args(encoder, crf)
+    else:
+        cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", str(crf), "-pix_fmt", "yuv420p"]
+    cmd += ["-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(tmp)]
+
+    proc = run(cmd)
+    if (proc.returncode != 0 or not tmp.exists()) and encoder:
+        # Откат на libx264 если аппаратный энкодер не справился.
+        fb = [ffmpeg(), "-y", "-v", "error", "-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", str(source)]
+        if has_audio:
+            fb += ["-vf", vf, "-af", "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo"]
+        else:
+            fb += [
+                "-f", "lavfi", "-t", f"{dur:.3f}", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000",
+                "-vf", vf, "-map", "0:v:0", "-map", "1:a:0", "-shortest",
+            ]
+        fb += ["-c:v", "libx264", "-preset", "veryfast", "-crf", str(crf), "-pix_fmt", "yuv420p",
+               "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(tmp)]
+        proc = run(fb)
+
+    if proc.returncode != 0 or not tmp.exists():
+        raise MediaError("Не удалось нарезать сцену хайлайта: " + (proc.stderr or "")[-400:])
+    os.replace(tmp, part_path)
+    return part_path
+
+
+def _stitch_crossfade_batch(parts: List[Path], out_path: Path, crossfade: float,
+                            encoder: Optional[str] = None, crf: int = 21) -> Path:
+    """Склеивает до ~12 частей с плавным xfade + acrossfade."""
+    if len(parts) == 1:
+        if parts[0] != out_path:
+            import shutil
+            shutil.copy2(parts[0], out_path)
+        return out_path
+
+    durs = [max(0.2, float(probe(p).get("duration") or 0.0)) for p in parts]
+    cf = max(0.05, min(1.0, float(crossfade)))
+
+    cmd = [ffmpeg(), "-y", "-v", "error"]
+    for p in parts:
+        cmd += ["-i", str(p)]
+
+    v_filters: List[str] = []
+    a_filters: List[str] = []
+    for i in range(len(parts)):
+        v_filters.append(f"[{i}:v]setpts=PTS-STARTPTS[v{i}]")
+        a_filters.append(f"[{i}:a]asetpts=PTS-STARTPTS[a{i}]")
+
+    cur_v = "v0"
+    cur_a = "a0"
+    acc_dur = durs[0]
+    for i in range(1, len(parts)):
+        seg_cf = min(cf, acc_dur * 0.35, durs[i] * 0.35)
+        offset = max(0.05, acc_dur - seg_cf)
+        out_v = f"vx{i}" if i < len(parts) - 1 else "vout"
+        out_a = f"ax{i}" if i < len(parts) - 1 else "aout"
+        v_filters.append(f"[{cur_v}][v{i}]xfade=transition=fade:duration={seg_cf:.3f}:offset={offset:.3f}[{out_v}]")
+        a_filters.append(f"[{cur_a}][a{i}]acrossfade=d={seg_cf:.3f}[{out_a}]")
+        cur_v = out_v
+        cur_a = out_a
+        acc_dur = acc_dur + durs[i] - seg_cf
+
+    fc = ";".join(v_filters + a_filters)
+    tmp = out_path.with_suffix(".tmp.mp4")
+    cmd += ["-filter_complex", fc, "-map", "[vout]", "-map", "[aout]"]
+    if encoder:
+        cmd += _hw_args(encoder, crf)
+    else:
+        cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", str(crf), "-pix_fmt", "yuv420p"]
+    cmd += ["-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(tmp)]
+
+    proc = run(cmd)
+    if (proc.returncode != 0 or not tmp.exists()) and encoder:
+        fb = cmd[:cmd.index("-map") + 4] + [
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", str(crf), "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(tmp),
+        ]
+        proc = run(fb)
+    if proc.returncode != 0 or not tmp.exists():
+        raise MediaError("Не удалось склеить хайлайт: " + (proc.stderr or "")[-400:])
+    os.replace(tmp, out_path)
+    return out_path
+
+
+def _mix_highlight_music(video_path: Path, music_path: Path, volume_pct: float) -> None:
+    """Подмешивает фоновую музыку в готовый хайлайт с автоприглушением (sidechain ducking) на речи."""
+    vol = max(0.02, min(1.0, float(volume_pct) / 100.0))
+    tmp = video_path.with_suffix(".music.tmp.mp4")
+    fc = (
+        f"[0:a]asplit=2[voice][sc];"
+        f"[1:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume={vol:.3f}[mus];"
+        f"[mus][sc]sidechaincompress=threshold=0.03:ratio=6:attack=80:release=450[ducked];"
+        f"[voice][ducked]amix=inputs=2:duration=first:normalize=0[aout]"
+    )
+    cmd = [
+        ffmpeg(), "-y", "-v", "error",
+        "-i", str(video_path),
+        "-stream_loop", "-1", "-i", str(music_path),
+        "-filter_complex", fc,
+        "-map", "0:v:0", "-map", "[aout]",
+        "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart",
+        str(tmp),
+    ]
+    proc = run(cmd)
+    if proc.returncode == 0 and tmp.exists() and tmp.stat().st_size > 1024:
+        os.replace(tmp, video_path)
+    elif tmp.exists():
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+
+
+def render_highlight(
+    source: Path,
+    scenes: List[Dict[str, Any]],
+    out_path: Path,
+    workdir: Path,
+    *,
+    crossfade: float = 0.35,
+    subtitles_fn: Optional[Callable[[Dict[str, Any], Path], Optional[Path]]] = None,
+    music_path: Optional[Path] = None,
+    music_volume: float = 0.0,
+    on_progress: Optional[Callable[[float, str], None]] = None,
+    is_cancelled: Optional[Callable[[], bool]] = None,
+    info: Optional[Dict[str, Any]] = None,
+) -> Path:
+    """Нарезает выбранные сцены в оригинальном аспекте и склеивает их в один хайлайт."""
+    if not scenes:
+        raise MediaError("Нет выбранных сцен для сборки хайлайта.")
+    info = info or probe(source)
+    fps = float(info.get("fps") or 30.0)
+    fps = max(24.0, min(60.0, fps))
+    has_audio = bool(info.get("has_audio", True))
+    encoder = hw_encoder()
+
+    parts_dir = workdir / "hl_parts"
+    parts_dir.mkdir(parents=True, exist_ok=True)
+    parts: List[Path] = []
+    total = len(scenes)
+    for idx, sc in enumerate(scenes):
+        if is_cancelled and is_cancelled():
+            raise Cancelled()
+        cid = str(sc.get("id") or f"scene_{idx}")
+        sub_tag = "sub" if subtitles_fn else "raw"
+        part_path = parts_dir / f"{cid}_{sub_tag}.mp4"
+        if not part_path.exists() or part_path.stat().st_size < 1024:
+            ass_path = subtitles_fn(sc, parts_dir / f"{cid}.ass") if subtitles_fn else None
+            _cut_highlight_part(
+                source, float(sc["start"]), float(sc["end"]), part_path,
+                fps=fps, has_audio=has_audio, ass_path=ass_path, encoder=encoder,
+            )
+        parts.append(part_path)
+        if on_progress:
+            on_progress((idx + 1) / max(1, total) * 0.75, f"Подготовка сцен: {idx + 1} из {total}")
+
+    if is_cancelled and is_cancelled():
+        raise Cancelled()
+    if on_progress:
+        on_progress(0.82, f"Склейка {total} сцен в хайлайт…")
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    cf = max(0.0, float(crossfade or 0.0))
+    if len(parts) == 1:
+        import shutil
+        shutil.copy2(parts[0], out_path)
+    elif cf <= 0.05:
+        concat_txt = parts_dir / "concat.txt"
+        concat_txt.write_text(
+            "\n".join(f"file '{str(p.resolve()).replace(chr(39), chr(39) + chr(92) + chr(39) + chr(39))}'" for p in parts),
+            encoding="utf-8",
+        )
+        tmp = out_path.with_suffix(".tmp.mp4")
+        proc = run([ffmpeg(), "-y", "-v", "error", "-f", "concat", "-safe", "0",
+                    "-i", str(concat_txt), "-c", "copy", "-movflags", "+faststart", str(tmp)])
+        if proc.returncode != 0 or not tmp.exists():
+            raise MediaError("Не удалось склеить хайлайт: " + (proc.stderr or "")[-400:])
+        os.replace(tmp, out_path)
+    else:
+        # Батчинг по 10 сцен, чтобы не перегружать filter_complex на длинных фильмах.
+        batch_size = 10
+        if len(parts) <= batch_size + 2:
+            _stitch_crossfade_batch(parts, out_path, cf, encoder=encoder)
+        else:
+            batches: List[Path] = []
+            for b_idx in range(0, len(parts), batch_size):
+                if is_cancelled and is_cancelled():
+                    raise Cancelled()
+                chunk = parts[b_idx:b_idx + batch_size]
+                b_path = parts_dir / f"batch_{b_idx // batch_size}.mp4"
+                _stitch_crossfade_batch(chunk, b_path, cf, encoder=encoder)
+                batches.append(b_path)
+            _stitch_crossfade_batch(batches, out_path, cf, encoder=encoder)
+
+    if music_path and Path(music_path).exists() and float(music_volume or 0) > 0:
+        if on_progress:
+            on_progress(0.94, "Наложение фоновой музыки (auto-ducking)…")
+        _mix_highlight_music(out_path, Path(music_path), float(music_volume))
+
+    if on_progress:
+        on_progress(1.0, "Хайлайт готов")
+    return out_path
+
+
+
 

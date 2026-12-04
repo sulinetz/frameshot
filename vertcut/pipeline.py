@@ -105,6 +105,12 @@ DEFAULT_OPTIONS: Dict[str, Any] = {
     "live_count": 3,
     "live_max_clips": 0,
     "live_window_min": 0,
+    "task_mode": "clips",
+    "highlight_target_min": 10,
+    "highlight_focus": "",
+    "highlight_crossfade": 0.35,
+    "highlight_use_dynamics": True,
+    "llm_context": "",
 }
 
 # Единый список настроек, которые попадают в клип. Его используют
@@ -988,6 +994,58 @@ def process_project(pid: str) -> None:
             progress(0.55, "Речи не нашлось — ищу динамичные моменты")
             db.merge_meta(pid, {"engine": "action-detect", "no_speech": True})
 
+        if opts.get("task_mode") == "highlight":
+            progress(0.55, "Отбор ключевых сцен для хайлайта")
+            found = semantic.find_highlight_scenes(
+                transcript["segments"], source, duration, opts=opts,
+                workdir=workdir, wav=wav, energy_offset=energy_offset,
+            )
+            if not found:
+                raise RuntimeError("Не удалось отобрать сцены для хайлайта.")
+            _check_cancel(pid)
+            clips = []
+            for i, cand in enumerate(found):
+                clip = db.add_clip(
+                    pid, i, cand["start"], cand["end"], cand["score"], cand["title"],
+                    cand.get("hook") or cand["title"], cand.get("caption") or "", cand.get("words") or [],
+                    {"included": True, "mood": cand.get("mood") or "",
+                     "why": cand.get("why") or "", "picker": cand.get("source") or "",
+                     "subtitles": bool(opts.get("subtitles", False))},
+                )
+                db.update_clip(clip["id"], status="done")
+                clips.append(clip)
+
+            out_path = workdir / "highlight.mp4"
+            cf = float(opts.get("highlight_crossfade", 0.35) or 0.0)
+            render.render_highlight(
+                source, clips, out_path, workdir,
+                crossfade=cf,
+                subtitles_fn=_make_highlight_subs_fn(opts, info),
+                music_path=_music_file(workdir),
+                music_volume=float(opts.get("music_volume", 0) or 0),
+                on_progress=lambda p, msg: progress(0.60 + p * 0.38, msg),
+                is_cancelled=lambda: pid in CANCELLED,
+                info=info,
+            )
+            hl_info = utils.probe(out_path)
+            hl_dur = round(float(hl_info.get("duration") or 0.0), 1)
+            elapsed = round(time.time() - started, 1)
+            db.merge_meta(pid, {
+                "elapsed": elapsed,
+                "clips": len(clips),
+                "task_mode": "highlight",
+                "highlight": {
+                    "path": str(out_path),
+                    "duration": hl_dur,
+                    "scenes": len(clips),
+                    "crossfade": cf,
+                },
+            })
+            _update(pid, status="done", progress=100, error=None,
+                    stage=f"Хайлайт готов: {len(clips)} сцен ({int(hl_dur // 60)}:{int(hl_dur % 60):02d}) за {elapsed:.0f} с")
+            _notify_telegram(f"FrameShot: Хайлайт готов — {project.get('title') or pid} ({len(clips)} сцен, {int(hl_dur // 60)}:{int(hl_dur % 60):02d})")
+            return
+
         if select == "action":
             progress(0.55, "Поиск экшен-сцен (движение и звук)")
             found = analyze.find_action_segments(
@@ -1105,12 +1163,202 @@ def process_project(pid: str) -> None:
         _update(pid, status="done", progress=100, error=None,
                 stage=f"Готово: {rendered} {word} за {elapsed:.0f} с")
         db.merge_meta(pid, {"elapsed": elapsed, "clips": rendered})
+        _notify_telegram(f"FrameShot: Готово — {project.get('title') or pid} ({rendered} {word})")
 
     except Cancelled:
         _update(pid, status="cancelled", stage="Обработка отменена", error=None)
     except Exception as exc:  # noqa: BLE001
         traceback.print_exc()
         _update(pid, status="error", error=str(exc)[:600], stage="Ошибка")
+
+
+def _make_highlight_subs_fn(opts: Dict[str, Any], info: Dict[str, Any]):
+    if not opts.get("subtitles"):
+        return None
+    play_w = int(info.get("width") or 1920)
+    play_h = int(info.get("height") or 1080)
+    if play_w % 2:
+        play_w -= 1
+    if play_h % 2:
+        play_h -= 1
+
+    def build_for_scene(scene: Dict[str, Any], ass_path: Path) -> Optional[Path]:
+        words = scene.get("words") or []
+        if not words:
+            return None
+        text = subtitles.build_ass(
+            words, float(scene["start"]), float(scene["end"]),
+            hook="",
+            accent=opts.get("accent", "yellow"),
+            uppercase=bool(opts.get("uppercase", False)),
+            show_hook=False,
+            sub_size=max(48, int(round(play_h * 0.055))),
+            font=opts.get("sub_font", "montserrat"),
+            position="bottom",
+            offset=0,
+            speed=opts.get("sub_speed", "calm"),
+            play_w=play_w,
+            play_h=play_h,
+        )
+        ass_path.parent.mkdir(parents=True, exist_ok=True)
+        ass_path.write_text(text, encoding="utf-8")
+        return ass_path
+
+    return build_for_scene
+
+
+def rebuild_highlight(pid: str) -> Dict[str, Any]:
+    """Пересобирает хайлайт из отмеченных сцен (использует кешированные нарезки)."""
+    project = db.get_project(pid)
+    if not project or not project.get("source"):
+        raise RuntimeError("Проект или исходное видео не найдены.")
+    source = Path(project["source"])
+    if not source.exists():
+        raise FileNotFoundError("Исходное видео не найдено на диске.")
+    workdir = PROJECTS_DIR / pid
+    opts = {**DEFAULT_OPTIONS, **(project.get("options") or {})}
+    all_clips = db.list_clips(pid)
+    selected = [c for c in all_clips if (c.get("settings") or {}).get("included", True)]
+    if not selected:
+        raise RuntimeError("Выберите хотя бы одну сцену для сборки хайлайта.")
+
+    info = utils.probe(source)
+    out_path = workdir / "highlight.mp4"
+    cf = float(opts.get("highlight_crossfade", 0.35) or 0.0)
+    render.render_highlight(
+        source, selected, out_path, workdir,
+        crossfade=cf,
+        subtitles_fn=_make_highlight_subs_fn(opts, info),
+        music_path=_music_file(workdir),
+        music_volume=float(opts.get("music_volume", 0) or 0),
+        info=info,
+    )
+    hl_info = utils.probe(out_path)
+    hl_dur = round(float(hl_info.get("duration") or 0.0), 1)
+    hl_meta = {
+        "path": str(out_path),
+        "duration": hl_dur,
+        "scenes": len(selected),
+        "crossfade": cf,
+    }
+    db.merge_meta(pid, {"highlight": hl_meta})
+    return hl_meta
+
+
+def invalidate_highlight_part(pid: str, clip_id: str) -> None:
+    parts_dir = PROJECTS_DIR / pid / "hl_parts"
+    if parts_dir.is_dir():
+        for p in parts_dir.glob(f"{clip_id}_*"):
+            try:
+                p.unlink()
+            except OSError:
+                pass
+
+
+def highlight_chapters(pid: str) -> Dict[str, Any]:
+    """Строит список глав (таймкодов) для YouTube по выбранным сценам хайлайта."""
+    project = db.get_project(pid)
+    if not project:
+        raise RuntimeError("Проект не найден.")
+    opts = {**DEFAULT_OPTIONS, **(project.get("options") or {})}
+    cf = max(0.0, float(opts.get("highlight_crossfade", 0.35) or 0.0))
+    selected = [c for c in db.list_clips(pid) if (c.get("settings") or {}).get("included", True)]
+    chapters: List[Dict[str, Any]] = []
+    pos = 0.0
+    lines: List[str] = []
+    for idx, c in enumerate(selected):
+        dur = max(0.2, float(c["end"]) - float(c["start"]))
+        total = max(0, int(round(pos)))
+        ts = f"{total // 3600}:{total % 3600 // 60:02d}:{total % 60:02d}" if total >= 3600 else f"{total // 60:02d}:{total % 60:02d}"
+        title = str(c.get("title") or f"Сцена {idx + 1}").strip()
+        chapters.append({"time": round(pos, 2), "stamp": ts, "title": title})
+        lines.append(f"{ts} {title}")
+        pos += dur - (cf if idx > 0 and cf > 0.05 else 0.0)
+    return {"chapters": chapters, "text": "\n".join(lines)}
+
+
+def _edl_tc(seconds: float, fps: float = 30.0) -> str:
+    total_frames = max(0, int(round(float(seconds) * fps)))
+    f = total_frames % int(round(fps))
+    total_sec = total_frames // int(round(fps))
+    s = total_sec % 60
+    m = (total_sec // 60) % 60
+    h = total_sec // 3600
+    return f"{h:02d}:{m:02d}:{s:02d}:{f:02d}"
+
+
+def highlight_edl(pid: str) -> str:
+    """Генерирует CMX 3600 EDL для импорта нарезки в DaVinci Resolve / Premiere Pro."""
+    project = db.get_project(pid)
+    if not project:
+        raise RuntimeError("Проект не найден.")
+    source = Path(project["source"]) if project.get("source") else Path("source.mp4")
+    info = utils.probe(source) if source.exists() else {}
+    fps = max(24.0, min(60.0, float(info.get("fps") or 30.0)))
+    selected = [c for c in db.list_clips(pid) if (c.get("settings") or {}).get("included", True)]
+    title = re.sub(r"[^A-Za-z0-9 _.-]+", "_", str(project.get("title") or "FrameShot_Highlight"))[:48]
+    lines = [f"TITLE: {title}", "FCM: NON-DROP FRAME", ""]
+    rec_pos = 0.0
+    for idx, c in enumerate(selected, start=1):
+        src_in = max(0.0, float(c["start"]))
+        src_out = max(src_in + 0.2, float(c["end"]))
+        dur = src_out - src_in
+        rec_in = rec_pos
+        rec_out = rec_in + dur
+        lines.append(
+            f"{idx:03d}  AX       AA/V  C        "
+            f"{_edl_tc(src_in, fps)} {_edl_tc(src_out, fps)} "
+            f"{_edl_tc(rec_in, fps)} {_edl_tc(rec_out, fps)}"
+        )
+        lines.append(f"* FROM CLIP NAME: {source.name}")
+        if c.get("title"):
+            lines.append(f"* COMMENT: {c['title']}")
+        lines.append("")
+        rec_pos = rec_out
+    return "\n".join(lines)
+
+
+def extract_highlight_clip(pid: str, clip_id: str) -> Dict[str, Any]:
+    """Рендерит отдельную сцену хайлайта в самостоятельный MP4-клип."""
+    project = db.get_project(pid)
+    clip = db.get_clip(clip_id)
+    if not project or not clip or clip.get("project_id") != pid:
+        raise RuntimeError("Сцена не найдена.")
+    source = Path(project["source"])
+    if not source.exists():
+        raise FileNotFoundError("Исходное видео не найдено.")
+    workdir = PROJECTS_DIR / pid
+    opts = {**DEFAULT_OPTIONS, **(project.get("options") or {})}
+    clip_settings = {**_clip_settings(opts), **(clip.get("settings") or {})}
+    info = utils.probe(source)
+    _render_one(source, workdir, clip, clip_settings, lambda p: None, info=info)
+    updated = db.get_clip(clip_id) or clip
+    return updated
+
+
+def _notify_telegram(text: str) -> None:
+    """Отправляет тихое уведомление в Telegram, если в настройках заданы токен и chat_id."""
+    cfg = app_settings.load()
+    token = str(cfg.get("tg_bot_token") or "").strip()
+    chat_id = str(cfg.get("tg_chat_id") or "").strip()
+    if not token or not chat_id:
+        return
+
+    def _send() -> None:
+        try:
+            import urllib.request
+            payload = json.dumps({"chat_id": chat_id, "text": text}).encode("utf-8")
+            req = urllib.request.Request(
+                f"https://api.telegram.org/bot{token}/sendMessage",
+                data=payload,
+                headers={"Content-Type": "application/json"},
+            )
+            with urllib.request.urlopen(req, timeout=8):
+                pass
+        except Exception:  # noqa: BLE001
+            pass
+
+    threading.Thread(target=_send, name="tg-notify", daemon=True).start()
 
 
 def _render_workers() -> int:

@@ -71,6 +71,8 @@ DEFAULTS: Dict[str, Any] = {
     "whisper_model": "small",
     "asr_terms": "",
     "proxy": "",
+    "tg_bot_token": "",
+    "tg_chat_id": "",
 }
 
 
@@ -115,10 +117,14 @@ def save(patch: Dict[str, Any]) -> Dict[str, Any]:
     with _LOCK:
         data = _read()
         model_keys = tuple(f"{p}_model" for p in _PROVIDERS)
-        for key in (*model_keys, "whisper_model", "asr_terms", "proxy"):
+        for key in (*model_keys, "whisper_model", "asr_terms", "proxy", "tg_chat_id"):
             value = patch.get(key)
             if isinstance(value, str):
                 data[key] = value.strip()[:2000 if key == "asr_terms" else 300]
+        if isinstance(patch.get("tg_bot_token"), str) and patch["tg_bot_token"].strip():
+            data["tg_bot_token"] = patch["tg_bot_token"].strip()[:200]
+        if patch.get("clear_tg_bot_token"):
+            data["tg_bot_token"] = ""
         for prov in _PROVIDERS:
             value = patch.get(f"{prov}_key")
             if isinstance(value, str):
@@ -151,6 +157,9 @@ def public() -> Dict[str, Any]:
         "whisper_model": data["whisper_model"],
         "whisper_models": WHISPER_MODELS,
         "asr_terms": data["asr_terms"],
+        "tg_chat_id": data["tg_chat_id"],
+        "tg_bot_token_set": bool(data.get("tg_bot_token")),
+        "tg_bot_token_hint": _mask(data.get("tg_bot_token") or ""),
     }
     for prov in _PROVIDERS:
         key_val = data.get(f"{prov}_key") or ""

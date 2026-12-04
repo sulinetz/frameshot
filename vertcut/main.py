@@ -45,10 +45,13 @@ class AppSettingsIn(BaseModel):
     whisper_model: Optional[str] = None
     asr_terms: Optional[str] = None
     proxy: Optional[str] = None
+    tg_bot_token: Optional[str] = None
+    tg_chat_id: Optional[str] = None
     clear_deepseek_key: bool = False
     clear_gemini_key: bool = False
     clear_openrouter_key: bool = False
     clear_polza_key: bool = False
+    clear_tg_bot_token: bool = False
 
 
 class WhisperModelIn(BaseModel):
@@ -132,6 +135,23 @@ class DraftIn(BaseModel):
     title: str = ""
     url: str = ""
     options: Dict[str, Any] = {}
+
+
+class HighlightRebuildIn(BaseModel):
+    included_ids: Optional[List[str]] = None
+    edits: Optional[List[Dict[str, Any]]] = None
+    crossfade: Optional[float] = None
+
+
+class HighlightClipIn(BaseModel):
+    clip_id: str
+
+
+class HighlightAddSceneIn(BaseModel):
+    start: float
+    end: float
+    title: str = ""
+    why: str = ""
 
 
 class ProbeIn(BaseModel):
@@ -434,12 +454,12 @@ def system_stats() -> Dict[str, Any]:
 
 
 @app.get("/api/update")
-def update_state(force: bool = False) -> Dict[str, Any]:
+async def update_state(force: bool = False) -> Dict[str, Any]:
     """Состояние проверки обновлений; сеть — только в фоне или по force."""
     from . import updater
 
     if force:
-        return updater.check(force=True)
+        return await run_in_threadpool(updater.check, True)
     updater.maybe_check_async()
     return updater.payload()
 
@@ -946,6 +966,9 @@ def project_detail(pid: str) -> Dict[str, Any]:
     else:
         dub_meta = None
     project["dub"] = dub_meta
+    hl_file = PROJECTS_DIR / pid / "highlight.mp4"
+    if hl_file.exists():
+        project["highlight_url"] = f"/media/{pid}/highlight.mp4?v={int(hl_file.stat().st_mtime)}"
     return {"project": project, "clips": clips}
 
 
@@ -1582,6 +1605,140 @@ def clip_delete(cid: str) -> Dict[str, Any]:
         raise HTTPException(404, "Клип не найден")
     _remove_clip_files(clip)
     return {"ok": True, "id": cid}
+
+
+@app.post("/api/projects/{pid}/highlight/rebuild")
+async def highlight_rebuild(pid: str, body: HighlightRebuildIn) -> Dict[str, Any]:
+    project = db.get_project(pid)
+    if not project:
+        raise HTTPException(404, "Проект не найден")
+    if body.edits:
+        edit_map = {str(e.get("id") or ""): e for e in body.edits if e.get("id")}
+        for clip in db.list_clips(pid):
+            ed = edit_map.get(clip["id"])
+            if not ed:
+                continue
+            settings = dict(clip.get("settings") or {})
+            if "included" in ed:
+                settings["included"] = bool(ed["included"])
+            new_start = float(ed.get("start", clip["start"]))
+            new_end = float(ed.get("end", clip["end"]))
+            new_start = max(0.0, new_start)
+            new_end = max(new_start + 0.5, new_end)
+            if abs(new_start - float(clip["start"])) > 0.05 or abs(new_end - float(clip["end"])) > 0.05:
+                pipeline.invalidate_highlight_part(pid, clip["id"])
+            db.update_clip(clip["id"], start=round(new_start, 3), end=round(new_end, 3), settings=settings)
+    elif body.included_ids is not None:
+        wanted = set(body.included_ids)
+        for clip in db.list_clips(pid):
+            settings = dict(clip.get("settings") or {})
+            settings["included"] = clip["id"] in wanted
+            db.update_clip(clip["id"], settings=settings)
+    if body.crossfade is not None:
+        opts = dict(project.get("options") or {})
+        opts["highlight_crossfade"] = max(0.0, min(1.0, float(body.crossfade)))
+        db.update_project(pid, options=opts)
+    try:
+        hl_meta = await run_in_threadpool(pipeline.rebuild_highlight, pid)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(400, str(exc)) from exc
+    import time
+    return {
+        "ok": True,
+        "highlight": hl_meta,
+        "highlight_url": f"/media/{pid}/highlight.mp4?v={int(time.time())}",
+    }
+
+
+@app.get("/api/projects/{pid}/highlight/chapters")
+def highlight_chapters_api(pid: str) -> Dict[str, Any]:
+    try:
+        return pipeline.highlight_chapters(pid)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(404, str(exc)) from exc
+
+
+@app.get("/api/projects/{pid}/highlight/edl")
+def highlight_edl_api(pid: str):
+    from fastapi.responses import Response
+    try:
+        edl_text = pipeline.highlight_edl(pid)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(404, str(exc)) from exc
+    return Response(
+        content=edl_text,
+        media_type="text/plain; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="highlight_{pid}.edl"'},
+    )
+
+
+@app.post("/api/projects/{pid}/highlight/extract-clip")
+async def highlight_extract_clip(pid: str, body: HighlightClipIn) -> Dict[str, Any]:
+    try:
+        clip = await run_in_threadpool(pipeline.extract_highlight_clip, pid, body.clip_id)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(400, str(exc)) from exc
+    return {"ok": True, "clip": clip, "url": f"/media/{pid}/clips/{Path(clip['path']).name}" if clip.get("path") else ""}
+
+
+@app.post("/api/projects/{pid}/highlight/add-scene")
+def highlight_add_scene(pid: str, body: HighlightAddSceneIn) -> Dict[str, Any]:
+    project = db.get_project(pid)
+    if not project:
+        raise HTTPException(404, "Проект не найден")
+    start = max(0.0, float(body.start))
+    end = max(start + 1.0, float(body.end))
+    existing = db.list_clips(pid)
+    title = (body.title or "").strip() or f"Сцена {len(existing) + 1}"
+    clip = db.add_clip(
+        pid, len(existing), start, end, 0.85, title, title, "", [],
+        {"included": True, "why": (body.why or "").strip() or "Добавлено из поиска по тексту"},
+    )
+    db.update_clip(clip["id"], status="done")
+    return {"ok": True, "clip": db.get_clip(clip["id"]) or clip}
+
+
+@app.get("/api/projects/{pid}/transcript")
+def project_transcript_search(pid: str, q: str = "") -> Dict[str, Any]:
+    project = db.get_project(pid)
+    if not project:
+        raise HTTPException(404, "Проект не найден")
+    tfile = PROJECTS_DIR / pid / "transcript.json"
+    if not tfile.exists():
+        return {"segments": [], "total": 0}
+    try:
+        data = json.loads(tfile.read_text(encoding="utf-8"))
+        segs = data.get("segments") or []
+    except Exception:
+        return {"segments": [], "total": 0}
+    query = q.strip().lower()
+    matches = []
+    for seg in segs:
+        text = str(seg.get("text") or "").strip()
+        if not text:
+            continue
+        if not query or query in text.lower():
+            matches.append({
+                "start": round(float(seg.get("start") or 0), 2),
+                "end": round(float(seg.get("end") or 0), 2),
+                "text": text,
+            })
+            if len(matches) >= 60:
+                break
+    return {"segments": matches, "total": len(segs)}
+
+
+@app.post("/api/projects/{pid}/generate-copy")
+async def project_generate_copy(pid: str) -> Dict[str, Any]:
+    project = db.get_project(pid)
+    if not project:
+        raise HTTPException(404, "Проект не найден")
+    clips = [c for c in db.list_clips(pid) if (c.get("settings") or {}).get("included", True)]
+    from . import semantic
+    res = await run_in_threadpool(semantic.generate_promo_copy, clips, project.get("options") or {})
+    if not res.get("ok"):
+        raise HTTPException(400, res.get("message") or "Не удалось сгенерировать описание")
+    return res
 
 
 @app.post("/api/projects/{pid}/clips/batch-rerender")

@@ -43,7 +43,30 @@ class UpdaterTest(unittest.TestCase):
             res = updater.check(force=True)
         self.assertTrue(res["available"])
         self.assertEqual(res["latest"], "v99.0.0")
+        self.assertEqual(res["mode"], "release")
         self.assertTrue(res["asset_url"].endswith("FrameShot-99.0.0-windows-x64.zip"))
+        self.assertTrue(res["can_apply"])
+
+    def test_check_detects_git_commits_when_release_not_newer(self):
+        fake_release = {
+            "tag_name": f"v{updater.__version__}",
+            "html_url": "https://github.com/sulinetz/frameshot/releases/latest",
+            "assets": [],
+        }
+        git_info = {
+            "git_behind": 2,
+            "git_latest": "abc1234",
+            "git_notes": "Whisper: проверка модели",
+        }
+        with mock.patch.object(updater, "_fetch", return_value=fake_release), \
+             mock.patch.object(updater, "_is_git_checkout", return_value=True), \
+             mock.patch.object(updater, "_check_git_updates", return_value=git_info):
+            res = updater.check(force=True)
+        self.assertTrue(res["available"])
+        self.assertEqual(res["mode"], "git")
+        self.assertEqual(res["latest"], "abc1234")
+        self.assertEqual(res["git_behind"], 2)
+        self.assertEqual(res["notes"], "Whisper: проверка модели")
         self.assertTrue(res["can_apply"])
 
     def test_apply_endpoint_when_already_up_to_date(self):
@@ -53,7 +76,8 @@ class UpdaterTest(unittest.TestCase):
             "assets": [],
         }
         client = TestClient(main.app)
-        with mock.patch.object(updater, "_fetch", return_value=fake_release):
+        with mock.patch.object(updater, "_fetch", return_value=fake_release), \
+             mock.patch.object(updater, "_check_git_updates", return_value={"git_behind": 0, "git_latest": "", "git_notes": ""}):
             resp = client.post("/api/update/apply")
         self.assertEqual(resp.status_code, 200)
         self.assertFalse(resp.json()["ok"])

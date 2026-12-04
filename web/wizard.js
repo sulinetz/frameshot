@@ -55,7 +55,13 @@
     asr_profile: "", whisper_model: "",
     external_audio: false, external_audio_track: -1, audio_offset: 0,
     cookies_browser: "", language: "auto", max_height: 1080, segments: false,
-    force_hd: false
+    force_hd: false,
+    task_mode: "clips",
+    highlight_target_min: 10,
+    highlight_focus: "",
+    highlight_crossfade: 0.35,
+    highlight_use_dynamics: true,
+    llm_context: ""
   });
 
   function mergeOptions(project) {
@@ -167,11 +173,13 @@
     if (back) back.disabled = wizard.step <= 1;
     if (next) {
       next.disabled = wizard.step === 1 && !(project && project.status === "review");
-      next.textContent = wizard.step === 4 ? "Сделать нарезки" : "Далее";
+      next.textContent = wizard.step === 4
+        ? (wizard.opts.task_mode === "highlight" ? "Собрать хайлайт" : "Сделать нарезки")
+        : "Далее";
     }
     if (!project) { body.innerHTML = `<span class="spinner"></span>`; return; }
     if (wizard.step === 1) { body.innerHTML = stepSource(project); bindSource(project); }
-    if (wizard.step === 2) { body.innerHTML = stepFrame(project); bindFrame(); loadFrame(); }
+    if (wizard.step === 2) { body.innerHTML = stepFrame(project); bindFrame(); if (wizard.opts.task_mode !== "highlight") loadFrame(); }
     if (wizard.step === 3) { body.innerHTML = stepSubs(project); bindSubs(); }
     if (wizard.step === 4) { body.innerHTML = stepCount(project); bindCount(); }
     if (window.VCApplySchema) window.VCApplySchema();
@@ -215,6 +223,13 @@
           <span>${project.duration ? fmtDur(project.duration) + " · " : ""}${esc(meta.vcodec || "")} ${meta.height ? meta.height + "p" : ""}</span>
         </div>
         ${meta.asr_warning ? `<div class="warn-box"><strong>Проверьте язык распознавания.</strong> ${esc(meta.asr_warning)}</div>` : ""}
+        <div class="wz-block"><b>Режим работы</b>
+          <div class="seg" id="wzTaskMode">
+            <button type="button" data-task="clips" class="${wizard.opts.task_mode !== "highlight" ? "active" : ""}">Нарезка клипов</button>
+            <button type="button" data-task="highlight" class="${wizard.opts.task_mode === "highlight" ? "active" : ""}">Хайлайт / Пересказ</button>
+          </div>
+          <div class="opt-hint">${wizard.opts.task_mode === "highlight" ? "Собирает один ролик из самых важных сцен в хронологии (оригинальное соотношение сторон, плавные склейки)." : "Режет видео на отдельные вертикальные или квадратные клипы."}</div>
+        </div>
         ${draftLocal ? `<div class="wz-block"><b>Файл ещё не выбран</b><div class="wz-actions">
           <button class="btn-ghost" id="wzUpload">Загрузить файлом</button>
           <button class="btn-ghost hidden" id="wzNative">Выбрать файл на диске</button></div>
@@ -235,6 +250,21 @@
   function bindSource(project) {
     const audio = $("#wzBody");
     if (!audio) return;
+    const taskSeg = $("#wzTaskMode");
+    if (taskSeg) {
+      taskSeg.addEventListener("click", (e) => {
+        const btn = e.target.closest("button[data-task]");
+        if (!btn) return;
+        const mode = btn.dataset.task;
+        wizard.opts.task_mode = mode;
+        if (mode === "highlight") {
+          wizard.opts.aspect = "16:9";
+          if (wizard.opts.picker === "local") wizard.opts.picker = "auto";
+          wizard.opts.subtitles = false;
+        }
+        renderStep();
+      });
+    }
     $$('input[name="wzAudio"]', audio).forEach((el) => el.addEventListener("change", () => {
       wizard.opts.audio_track = Number(el.value);
     }));
@@ -310,6 +340,14 @@
   }
 
   function stepFrame() {
+    if (wizard.opts.task_mode === "highlight") {
+      return `
+        <div class="wz-block">
+          <b>Формат хайлайта</b>
+          <div class="opt-hint" style="margin-top:8px">В режиме хайлайта сохраняется оригинальное соотношение сторон исходного видео (16:9 или как в файле) без обрезки и сдвига кадра.</div>
+          <div class="opt-hint" style="margin-top:6px">Нажмите «Далее», чтобы настроить субтитры (по желанию) и длительность пересказа.</div>
+        </div>`;
+    }
     const c = frameCards();
     return `
       <div class="wz-frame-layout">
@@ -376,6 +414,7 @@
   }
 
   function bindFrame() {
+    if (!$("#wzLayout")) return;
     $("#wzLayout").value = wizard.opts.layout || "";
     const updateAdhdBlock = () => {
       const block = $("#wzAdhdBlock");
@@ -719,7 +758,129 @@
     applyFrameStyle();
   }
 
+  const LLM_CONTEXT_CHIPS = [
+    ["Аниме / пародия", "Это аниме про юмор, высмеивание типичных сюжетов и фансервис — подбирай дерзкие заголовки и теги в тон."],
+    ["Игровой стрим", "Это игровой стрим с угаром, фейлами, клатчами и реакциями чата — выделяй самые живые эмоции."],
+    ["Фильм / сюжет", "Это фильм или сериал — сохраняй ключевые сюжетные повороты, интригу и кульминации."],
+    ["Подкаст / интервью", "Это подкаст или интервью — вырезай жёсткие инсайты, споры и конкретные истории без воды."]
+  ];
+
+  function loadContextHistory() {
+    try {
+      const raw = JSON.parse(localStorage.getItem("vcLlmContextHistory") || "[]");
+      return Array.isArray(raw) ? raw.filter((x) => typeof x === "string" && x.trim()) : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function saveContextHistory(text) {
+    const clean = String(text || "").trim();
+    if (!clean) return;
+    const list = [clean, ...loadContextHistory().filter((x) => x !== clean)].slice(0, 8);
+    try { localStorage.setItem("vcLlmContextHistory", JSON.stringify(list)); } catch (_) {}
+  }
+
+  function llmContextBlockHTML() {
+    const history = loadContextHistory();
+    const historySelect = history.length ? `
+      <select id="wzLlmContextHist" class="wz-ctx-hist" title="Недавние контексты">
+        <option value="">Недавние контексты…</option>
+        ${history.map((h, i) => `<option value="${i}">${esc(h.length > 64 ? h.slice(0, 64) + "…" : h)}</option>`).join("")}
+      </select>` : "";
+    return `
+      <div class="wz-block wz-ctx-block">
+        <div class="wz-ctx-head">
+          <b>Контекст для нейросети <span class="muted">(о чём видео, жанр, стиль)</span></b>
+          ${historySelect}
+        </div>
+        <div class="wz-ctx-chips" id="wzLlmContextChips">
+          ${LLM_CONTEXT_CHIPS.map(([label, val]) => `<button type="button" class="mini-btn" data-ctx="${esc(val)}">${esc(label)}</button>`).join("")}
+        </div>
+        <textarea id="wzLlmContext" rows="2" placeholder="Например: это аниме про юмор, высмеивание типичных сюжетов и фансервис — подбирай заголовки, теги и моменты в этом духе…">${esc(wizard.opts.llm_context || "")}</textarea>
+        <div class="opt-hint">Помогает DeepSeek / Gemini / OpenRouter понять жанр, тон, какие сцены ценить и как писать заголовки, хуки и теги.</div>
+      </div>`;
+  }
+
+  function bindLlmContext() {
+    const box = $("#wzLlmContext");
+    if (!box) return;
+    box.addEventListener("input", () => { wizard.opts.llm_context = box.value; });
+    const chips = $("#wzLlmContextChips");
+    if (chips) {
+      chips.addEventListener("click", (e) => {
+        const btn = e.target.closest("button[data-ctx]");
+        if (!btn) return;
+        box.value = btn.dataset.ctx;
+        wizard.opts.llm_context = box.value;
+      });
+    }
+    const hist = $("#wzLlmContextHist");
+    if (hist) {
+      const items = loadContextHistory();
+      hist.addEventListener("change", () => {
+        const idx = Number(hist.value);
+        if (!Number.isNaN(idx) && items[idx]) {
+          box.value = items[idx];
+          wizard.opts.llm_context = box.value;
+        }
+        hist.value = "";
+      });
+    }
+  }
+
   function stepCount() {
+    if (wizard.opts.task_mode === "highlight") {
+      const targetMin = Number(wizard.opts.highlight_target_min || 10);
+      const cf = Number(wizard.opts.highlight_crossfade ?? 0.35);
+      return `
+        <div class="wz-count">
+          <div class="wz-block"><b>Целевая длительность хайлайта</b>
+            <div class="count-pick">
+              <div class="seg" id="wzHlDurSeg">
+                ${[3, 5, 10, 15, 20].map((m) => `<button type="button" data-val="${m}" class="${targetMin === m ? "active" : ""}">${m} мин</button>`).join("")}
+              </div>
+              <label class="count-manual"><input type="number" id="wzHlTargetMin" min="1" max="120" value="${targetMin}" placeholder="10"/><span>мин</span></label>
+            </div>
+          </div>
+          <div class="field"><label>Фокус / что выделять <span class="muted">(необязательно — передаётся в DeepSeek)</span></label>
+            <input type="text" id="wzHlFocus" placeholder="Например: только сюжетные повороты, смешные моменты, бои и экшен…" value="${esc(wizard.opts.highlight_focus || "")}" />
+          </div>
+          <div class="row2">
+            <div class="field"><label>Склейки между сценами</label>
+              <select id="wzHlCrossfade">
+                <option value="0.35" ${Math.abs(cf - 0.35) < 0.05 ? "selected" : ""}>Плавный переход (0.35 с)</option>
+                <option value="0.6" ${cf >= 0.5 ? "selected" : ""}>Мягкий переход (0.6 с)</option>
+                <option value="0" ${cf <= 0.05 ? "selected" : ""}>Жёсткая склейка (без перехода)</option>
+              </select>
+            </div>
+            <div class="field"><label>Кто выбирает сцены</label>
+              <select id="wzPicker">${PICKER_OPTIONS.map(([k, v]) => `<option value="${k}" ${wizard.opts.picker === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+            </div>
+          </div>
+          <div class="row2">
+            <div class="field"><label>Распознавание речи</label>
+              <select id="wzAsrProfile">
+                <option value="" ${wizard.opts.asr_profile === "" ? "selected" : ""}>Как в настройках</option>
+                <option value="fast" ${wizard.opts.asr_profile === "fast" ? "selected" : ""}>Быстро</option>
+                <option value="balance" ${wizard.opts.asr_profile === "balance" ? "selected" : ""}>Баланс</option>
+                <option value="max" ${wizard.opts.asr_profile === "max" ? "selected" : ""}>Максимум</option>
+              </select>
+            </div>
+            <div class="field"><label>Язык речи</label>
+              <select id="wzLanguage">
+                <option value="auto" ${!wizard.opts.language || wizard.opts.language === "auto" ? "selected" : ""}>Определить автоматически</option>
+                <option value="ru" ${wizard.opts.language === "ru" ? "selected" : ""}>Русский</option>
+                <option value="uk" ${wizard.opts.language === "uk" ? "selected" : ""}>Украинский</option>
+                <option value="en" ${wizard.opts.language === "en" ? "selected" : ""}>Английский</option>
+              </select>
+            </div>
+          </div>
+          <label class="toggle"><input type="checkbox" id="wzHlDynamics" ${wizard.opts.highlight_use_dynamics !== false ? "checked" : ""}/><span class="track"></span><span>Учитывать аудио-пики и экшен (если мало диалогов)</span></label>
+          ${llmContextBlockHTML()}
+          <div class="opt-hint">Сцены отбираются в строгом хронологическом порядке. После сборки вы сможете отключить ненужные сцены и мгновенно пересклеить видео.</div>
+        </div>`;
+    }
     const dur = Object.entries(DUR_PRESETS).find(([, v]) =>
       Number(v.min) === Number(wizard.opts.min_dur) && Number(v.max) === Number(wizard.opts.max_dur));
     return `
@@ -781,12 +942,47 @@
           </div>
           <input type="text" id="wzCustomMoods" style="margin-top:6px" placeholder="Свои настроения через запятую: хорни, флирт, кринж, сарказм…" value="${esc((wizard.opts.mood_filter || []).filter((m) => !MOODS.some(([k]) => k === m)).join(", "))}" />
         </div>
+        ${llmContextBlockHTML()}
         <div class="opt-hint" id="wzPickerHint">Локально — эвристики по речи, офлайн и бесплатно. Нейросети (OpenRouter, Polza.ai, DeepSeek, Gemini) читают весь текст выпуска и выбирают моменты по смыслу и настроению. Ключи — в «Настройки → Нейросеть».</div>
         <div class="opt-hint">Склейки пауз и скорость пересчитают субтитры автоматически. Хук и текст можно поправить после рендера в редакторе клипа.</div>
       </div>`;
   }
 
   function bindCount() {
+    if (wizard.opts.task_mode === "highlight") {
+      const hlInput = $("#wzHlTargetMin");
+      if (hlInput) {
+        hlInput.addEventListener("input", () => {
+          const val = pxClamp(Math.round(Number(hlInput.value) || 10), 1, 120);
+          wizard.opts.highlight_target_min = val;
+          $$("#wzHlDurSeg button").forEach((b) => b.classList.toggle("active", Number(b.dataset.val) === val));
+        });
+      }
+      const hlSeg = $("#wzHlDurSeg");
+      if (hlSeg) {
+        hlSeg.addEventListener("click", (e) => {
+          const btn = e.target.closest("button[data-val]");
+          if (!btn) return;
+          wizard.opts.highlight_target_min = Number(btn.dataset.val);
+          $$("#wzHlDurSeg button").forEach((b) => b.classList.toggle("active", b === btn));
+          if (hlInput) hlInput.value = String(wizard.opts.highlight_target_min);
+        });
+      }
+      const hlFocus = $("#wzHlFocus");
+      if (hlFocus) hlFocus.addEventListener("input", () => { wizard.opts.highlight_focus = hlFocus.value; });
+      const hlCf = $("#wzHlCrossfade");
+      if (hlCf) hlCf.addEventListener("change", () => { wizard.opts.highlight_crossfade = Number(hlCf.value); });
+      const hlDyn = $("#wzHlDynamics");
+      if (hlDyn) hlDyn.addEventListener("change", () => { wizard.opts.highlight_use_dynamics = hlDyn.checked; });
+      const picker = $("#wzPicker");
+      if (picker) picker.addEventListener("change", (e) => { wizard.opts.picker = e.target.value; });
+      const asr = $("#wzAsrProfile");
+      if (asr) asr.addEventListener("change", (e) => { wizard.opts.asr_profile = e.target.value; });
+      const lang = $("#wzLanguage");
+      if (lang) lang.addEventListener("change", (e) => { wizard.opts.language = e.target.value; });
+      bindLlmContext();
+      return;
+    }
     const input = $("#wzCount");
     input.addEventListener("input", () => {
       if (input.value === "") wizard.opts.count = 0;
@@ -834,6 +1030,7 @@
     });
     const wzCustomMoods = $("#wzCustomMoods");
     if (wzCustomMoods) wzCustomMoods.addEventListener("input", syncMoods);
+    bindLlmContext();
   }
 
   async function next() {
@@ -843,6 +1040,7 @@
     btn.disabled = true;
     btn.innerHTML = `<span class="spinner"></span> Запуск`;
     try {
+      saveContextHistory(wizard.opts.llm_context);
       await api(`/api/projects/${wizard.pid}/options`, {
         method: "POST", body: JSON.stringify({ options: wizard.opts })
       });
@@ -851,14 +1049,14 @@
       });
       const pid = wizard.pid;
       closeWizard();
-      toast("Нарезка запущена");
+      toast(wizard.opts.task_mode === "highlight" ? "Сборка хайлайта запущена" : "Нарезка запущена");
       await loadProjects();
       openProject(pid);
       schedulePoll(500);
     } catch (err) {
       toast(err.message || "Не удалось запустить", "err");
       btn.disabled = false;
-      btn.textContent = "Сделать нарезки";
+      btn.textContent = wizard.opts.task_mode === "highlight" ? "Собрать хайлайт" : "Сделать нарезки";
     }
   }
 
@@ -963,6 +1161,14 @@
               <div class="field"><label>Словарь имён и терминов</label>
                 <textarea id="setAsrTerms" rows="3" spellcheck="false" placeholder="Например: OpenAI, GPT-5, Сбер, Kubernetes"></textarea>
                 <div class="opt-hint">Через запятую или с новой строки. Слова попадают в подсказку распознавания: имена и термины пишутся чаще правильнее. Подсказка не гарантирует результат.</div>
+              </div>
+              <div class="row2">
+                <div class="field"><label>Telegram-бот токен <span class="muted">(уведомления о готовности)</span></label>
+                  <input type="password" id="setTgToken" autocomplete="off" spellcheck="false" placeholder="123456:ABC-DEF… — необязательно" />
+                </div>
+                <div class="field"><label>Telegram Chat ID</label>
+                  <input type="text" id="setTgChatId" autocomplete="off" spellcheck="false" placeholder="Ваш chat_id (например 123456789)" />
+                </div>
               </div>
               <div class="wz-actions">
                 <button class="btn-ghost" id="checkDeepseek" type="button">Проверить DeepSeek</button>
@@ -1143,6 +1349,13 @@
       if (whisper) whisper.value = s.whisper_model || "small";
       const terms = $("#setAsrTerms");
       if (terms && document.activeElement !== terms) terms.value = s.asr_terms || "";
+      const tgTok = $("#setTgToken");
+      if (tgTok && document.activeElement !== tgTok) {
+        tgTok.value = "";
+        tgTok.placeholder = s.tg_bot_token_set ? `сохранён (${s.tg_bot_token_hint || "••••"}) — введите новый для замены` : "123456:ABC-DEF… — необязательно";
+      }
+      const tgChat = $("#setTgChatId");
+      if (tgChat && document.activeElement !== tgChat) tgChat.value = s.tg_chat_id || "";
       refreshWhisperState();
     };
     /* Наличие модели распознавания: предупреждаем и даём скачать заранее. */
@@ -1191,12 +1404,14 @@
         polza_model: $("#setPolzaModel") ? $("#setPolzaModel").value : "",
         proxy: $("#setProxy").value.trim(),
         whisper_model: ($("#setWhisperModel") || {}).value || "small",
-        asr_terms: ($("#setAsrTerms") || {}).value || ""
+        asr_terms: ($("#setAsrTerms") || {}).value || "",
+        tg_bot_token: ($("#setTgToken") || {}).value ? $("#setTgToken").value.trim() : "",
+        tg_chat_id: ($("#setTgChatId") || {}).value ? $("#setTgChatId").value.trim() : ""
       })
     }).then(applyState).catch((err) => toast(err.message || "Не удалось сохранить", "err"));
     ["#setDeepseekKey", "#setGeminiKey", "#setOpenrouterKey", "#setPolzaKey",
      "#setDeepseekModel", "#setGeminiModel", "#setOpenrouterModel", "#setPolzaModel",
-     "#setProxy", "#setAsrTerms"]
+     "#setProxy", "#setAsrTerms", "#setTgToken", "#setTgChatId"]
       .forEach((selector) => {
         const el = $(selector);
         if (el) el.addEventListener("change", save);

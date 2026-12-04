@@ -1861,12 +1861,42 @@ async function loadDetail(force) {
   }
 }
 
+function notifyDoneChime(project) {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (Ctx) {
+      const ctx = new Ctx();
+      [523.25, 659.25].forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.06, ctx.currentTime + idx * 0.12);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.12 + 0.25);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + idx * 0.12);
+        osc.stop(ctx.currentTime + idx * 0.12 + 0.26);
+      });
+    }
+  } catch (_) {}
+  try {
+    if (document.hidden && "Notification" in window && Notification.permission === "granted") {
+      new Notification("FrameShot — обработка завершена", { body: project.title || "Ролик готов" });
+    }
+  } catch (_) {}
+}
+
 async function poll() {
   if (!state.current) return;
+  const wasBusy = isBusy(state.detail);
   const detail = await loadDetail(false);
   if (isBusy(detail)) schedulePoll(1300);
   else if (detail) {
     loadProjects();
+    if (wasBusy && detail.project && detail.project.status === "done") {
+      notifyDoneChime(detail.project);
+    }
   }
 }
 
@@ -2318,6 +2348,9 @@ function reviewHTML(project) {
 
 function resultsHTML() {
   const { project, clips } = state.detail;
+  if (project.options?.task_mode === "highlight" || project.highlight_url) {
+    return highlightResultsHTML(project, clips);
+  }
   const ready = clips.filter((c) => c.status === "ready");
   return `
   <div class="project-head">
@@ -2353,6 +2386,260 @@ function resultsHTML() {
   ${clipFilterHTML()}
   ${resultsToolbarHTML(ready)}
   <div id="clipsArea">${clipsGridHTML()}</div>`;
+}
+
+function highlightResultsHTML(project, clips) {
+  const hl = project.meta?.highlight || {};
+  const hlUrl = project.highlight_url || "";
+  const includedCount = clips.filter((c) => c.settings?.included !== false).length;
+  const hlDur = Number(hl.duration || 0);
+  const durText = hlDur > 0 ? `${Math.floor(hlDur / 60)}:${String(Math.round(hlDur % 60)).padStart(2, "0")}` : "";
+  return `
+  <div class="project-head">
+    <div>
+      <h2>${esc(project.title || project.url)}</h2>
+      <div class="project-meta">
+        <span>Хайлайт · ${includedCount} из ${clips.length} сцен</span>
+        ${durText ? `<span>итого ${durText}</span>` : ""}
+        ${project.duration ? `<span>${fmtDur(project.duration)} исходник</span>` : ""}
+        ${project.meta?.elapsed ? `<span>обработано за ${Math.round(project.meta.elapsed)} с</span>` : ""}
+      </div>
+    </div>
+    <div class="project-actions">
+      ${hlUrl ? `<a class="btn-primary" href="${esc(hlUrl)}" download="highlight.mp4" style="display:inline-flex;align-items:center;gap:7px">Скачать хайлайт</a>` : ""}
+      <button type="button" class="btn-ghost" id="hlChaptersBtn" title="Скопировать таймкоды для YouTube">Главы (YouTube)</button>
+      <a class="btn-ghost" href="/api/projects/${project.id}/highlight/edl" download="highlight_${project.id}.edl" style="display:inline-flex;align-items:center">Экспорт EDL</a>
+      <button type="button" class="btn-ghost" id="hlGenCopyBtn">Заголовки (AI)</button>
+      <button class="btn-ghost" data-action="folder" title="Открыть папку с готовым MP4">${ICONS.folder} Открыть папку</button>
+      <button class="btn-ghost" data-action="home">${ICONS.back} Новый</button>
+      <button class="btn-ghost danger" data-action="delete">${ICONS.trash} Удалить</button>
+    </div>
+  </div>
+  ${fallbackHTML(project)}
+  ${asrWarningHTML(project)}
+  ${project.error ? `<div class="error-box">${esc(project.error)}</div>` : ""}
+  <div id="hlCopyBox" class="hl-copy-box hidden"></div>
+  <div class="hl-wrap">
+    <div class="hl-player-box">
+      ${hlUrl ? `<video id="hlVideo" class="hl-player" controls preload="metadata" src="${esc(hlUrl)}"></video>` : `<div class="empty-box">Видео хайлайта не найдено.</div>`}
+    </div>
+    <div class="hl-scenes-box">
+      <div class="hl-scenes-head">
+        <b>Отобранные сцены (хронология)</b>
+        <button type="button" class="btn-primary" id="hlRebuildBtn">Пересобрать хайлайт</button>
+      </div>
+      <div class="hl-search-row">
+        <input type="text" id="hlTranscriptSearch" placeholder="Поиск по расшифровке фильма / стрима…" />
+        <button type="button" class="mini-btn" id="hlSearchBtn">Найти</button>
+      </div>
+      <div id="hlSearchResults" class="hl-search-results hidden"></div>
+      <div class="hl-scenes" id="hlScenesList">
+        ${clips.map((c, idx) => {
+          const checked = c.settings?.included !== false;
+          const why = c.settings?.why || c.why || "";
+          return `
+            <div class="hl-scene ${checked ? "" : "is-off"}" data-id="${esc(c.id)}" data-start="${Number(c.start)}" data-end="${Number(c.end)}">
+              <input type="checkbox" class="hl-scene-chk" data-id="${esc(c.id)}" ${checked ? "checked" : ""}/>
+              <div class="hl-scene-body">
+                <div class="hl-scene-top">
+                  <span class="hl-scene-idx">#${idx + 1}</span>
+                  <span class="hl-scene-time">${fmtTime(c.start)} – ${fmtTime(c.end)}</span>
+                  <span class="hl-scene-dur">${Math.round(c.end - c.start)}с</span>
+                </div>
+                <div class="hl-scene-title">${esc(c.title || `Сцена ${idx + 1}`)}</div>
+                ${why ? `<div class="hl-scene-why">${esc(why)}</div>` : ""}
+                <div class="hl-scene-tools">
+                  <button type="button" class="mini-btn" data-trim="start:-1" title="Начало на 1с раньше">←1с</button>
+                  <button type="button" class="mini-btn" data-trim="start:1" title="Начало на 1с позже">+1с→</button>
+                  <button type="button" class="mini-btn" data-trim="end:-1" title="Конец на 1с раньше">−1с←</button>
+                  <button type="button" class="mini-btn" data-trim="end:1" title="Конец на 1с позже">→+1с</button>
+                  <button type="button" class="mini-btn" data-extract="${esc(c.id)}" title="Вырезать эту сцену как отдельный клип">В клип</button>
+                </div>
+              </div>
+            </div>`;
+        }).join("")}
+      </div>
+    </div>
+  </div>`;
+}
+
+function bindHighlight() {
+  const btn = $("#hlRebuildBtn");
+  if (!btn || !state.detail) return;
+  const pid = state.detail.project.id;
+  const list = $("#hlScenesList");
+  if (list) {
+    list.addEventListener("change", (e) => {
+      const chk = e.target.closest(".hl-scene-chk");
+      if (!chk) return;
+      const row = chk.closest(".hl-scene");
+      if (row) row.classList.toggle("is-off", !chk.checked);
+    });
+    list.addEventListener("click", async (e) => {
+      const trimBtn = e.target.closest("button[data-trim]");
+      if (trimBtn) {
+        const row = trimBtn.closest(".hl-scene");
+        if (!row) return;
+        const [field, deltaStr] = trimBtn.dataset.trim.split(":");
+        const delta = Number(deltaStr);
+        let st = Number(row.dataset.start);
+        let en = Number(row.dataset.end);
+        if (field === "start") st = Math.max(0, Math.min(en - 1, st + delta));
+        else en = Math.max(st + 1, en + delta);
+        row.dataset.start = String(st);
+        row.dataset.end = String(en);
+        const tEl = row.querySelector(".hl-scene-time");
+        const dEl = row.querySelector(".hl-scene-dur");
+        if (tEl) tEl.textContent = `${fmtTime(st)} – ${fmtTime(en)}`;
+        if (dEl) dEl.textContent = `${Math.round(en - st)}с`;
+        return;
+      }
+      const extBtn = e.target.closest("button[data-extract]");
+      if (extBtn) {
+        const cid = extBtn.dataset.extract;
+        extBtn.disabled = true;
+        const orig = extBtn.textContent;
+        extBtn.textContent = "Рендер…";
+        try {
+          const res = await api(`/api/projects/${pid}/highlight/extract-clip`, {
+            method: "POST",
+            body: JSON.stringify({ clip_id: cid }),
+          });
+          toast("Отдельный клип готов");
+          if (res.url) window.open(res.url, "_blank", "noopener");
+        } catch (err) {
+          toast(err.message || "Не удалось вырезать клип", "err");
+        } finally {
+          extBtn.disabled = false;
+          extBtn.textContent = orig;
+        }
+      }
+    });
+  }
+
+  const chapBtn = $("#hlChaptersBtn");
+  if (chapBtn) {
+    chapBtn.addEventListener("click", async () => {
+      try {
+        const res = await api(`/api/projects/${pid}/highlight/chapters`);
+        if (!res.text) { toast("Нет сцен для глав", "err"); return; }
+        await navigator.clipboard.writeText(res.text);
+        toast("Таймкоды глав скопированы в буфер");
+      } catch (err) {
+        toast(err.message || "Не удалось скопировать главы", "err");
+      }
+    });
+  }
+
+  const genBtn = $("#hlGenCopyBtn");
+  if (genBtn) {
+    genBtn.addEventListener("click", async () => {
+      genBtn.disabled = true;
+      const orig = genBtn.textContent;
+      genBtn.textContent = "Генерирую…";
+      try {
+        const res = await api(`/api/projects/${pid}/generate-copy`, { method: "POST" });
+        const box = $("#hlCopyBox");
+        if (box) {
+          box.innerHTML = `
+            <div class="hl-copy-head"><b>Варианты заголовков и описания (${esc(res.provider || "AI")})</b>
+              <button type="button" class="mini-btn" id="hlCopyClose">×</button>
+            </div>
+            <div class="hl-copy-titles">${(res.titles || []).map((t) => `<div class="hl-copy-item"><span>${esc(t)}</span></div>`).join("")}</div>
+            ${res.description ? `<p class="hl-copy-desc">${esc(res.description)}</p>` : ""}
+            ${(res.hashtags || []).length ? `<div class="hl-copy-tags">${esc(res.hashtags.join(" "))}</div>` : ""}`;
+          box.classList.remove("hidden");
+          const cls = $("#hlCopyClose");
+          if (cls) cls.addEventListener("click", () => box.classList.add("hidden"));
+        }
+      } catch (err) {
+        toast(err.message || "Не удалось сгенерировать", "err");
+      } finally {
+        genBtn.disabled = false;
+        genBtn.textContent = orig;
+      }
+    });
+  }
+
+  const runSearch = async () => {
+    const q = ($("#hlTranscriptSearch") || {}).value || "";
+    const box = $("#hlSearchResults");
+    if (!box) return;
+    try {
+      const res = await api(`/api/projects/${pid}/transcript?q=${encodeURIComponent(q.trim())}`);
+      const segs = res.segments || [];
+      if (!segs.length) {
+        box.innerHTML = `<div class="opt-hint">Ничего не найдено</div>`;
+      } else {
+        box.innerHTML = segs.slice(0, 15).map((s) => `
+          <div class="hl-search-item">
+            <span><b>${fmtTime(s.start)}</b> ${esc(s.text)}</span>
+            <button type="button" class="mini-btn" data-add-start="${s.start}" data-add-end="${Math.max(s.start + 12, s.end)}" data-add-title="${esc(s.text.slice(0, 50))}">+ В хайлайт</button>
+          </div>`).join("");
+      }
+      box.classList.remove("hidden");
+    } catch (err) {
+      toast(err.message || "Ошибка поиска", "err");
+    }
+  };
+  const sBtn = $("#hlSearchBtn");
+  const sInp = $("#hlTranscriptSearch");
+  if (sBtn) sBtn.addEventListener("click", runSearch);
+  if (sInp) sInp.addEventListener("keydown", (e) => { if (e.key === "Enter") runSearch(); });
+  const sBox = $("#hlSearchResults");
+  if (sBox) {
+    sBox.addEventListener("click", async (e) => {
+      const addBtn = e.target.closest("button[data-add-start]");
+      if (!addBtn) return;
+      try {
+        await api(`/api/projects/${pid}/highlight/add-scene`, {
+          method: "POST",
+          body: JSON.stringify({
+            start: Number(addBtn.dataset.addStart),
+            end: Number(addBtn.dataset.addEnd),
+            title: addBtn.dataset.addTitle || "",
+          }),
+        });
+        toast("Сцена добавлена — нажмите «Пересобрать хайлайт»");
+        await openProject(pid);
+      } catch (err) {
+        toast(err.message || "Не удалось добавить сцену", "err");
+      }
+    });
+  }
+
+  btn.addEventListener("click", async () => {
+    const edits = $$(".hl-scene").map((row) => ({
+      id: row.dataset.id,
+      start: Number(row.dataset.start),
+      end: Number(row.dataset.end),
+      included: Boolean(row.querySelector(".hl-scene-chk")?.checked),
+    }));
+    if (!edits.some((e) => e.included)) {
+      toast("Выберите хотя бы одну сцену", "err");
+      return;
+    }
+    btn.disabled = true;
+    const origText = btn.textContent;
+    btn.textContent = "Пересобираю…";
+    try {
+      const res = await api(`/api/projects/${pid}/highlight/rebuild`, {
+        method: "POST",
+        body: JSON.stringify({ edits }),
+      });
+      if (res.highlight_url) {
+        const video = $("#hlVideo");
+        if (video) { video.src = res.highlight_url; video.load(); }
+      }
+      await openProject(pid);
+      toast("Хайлайт пересобран");
+    } catch (err) {
+      toast(err.message || "Не удалось пересобрать хайлайт", "err");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = origText;
+    }
+  });
 }
 
 function resultsToolbarHTML(ready) {
@@ -2413,7 +2700,11 @@ function renderMain(force) {
     main.innerHTML = errorHTML(project);
   } else {
     main.innerHTML = resultsHTML();
-    bindClips();
+    if (project.options?.task_mode === "highlight" || project.highlight_url) {
+      bindHighlight();
+    } else {
+      bindClips();
+    }
   }
 }
 
@@ -5095,9 +5386,9 @@ async function checkHealth() {
   }
 }
 
-async function checkUpdates() {
+async function checkUpdates(force = false) {
   try {
-    const res = await fetch("/api/update");
+    const res = await fetch(force ? "/api/update?force=true" : "/api/update");
     if (!res.ok) return;
     renderUpdate(await res.json());
   } catch (_) { /* офлайн — просто не показываем */ }
@@ -5117,6 +5408,7 @@ function renderUpdate(data) {
     return;
   }
   state._updateInfo = data;
+  card.dataset.version = data.latest;
   card.href = url || "#";
   if (data.can_apply) {
     card.removeAttribute("data-external");
@@ -5125,7 +5417,10 @@ function renderUpdate(data) {
     card.setAttribute("data-external", url);
     card.target = "_blank";
   }
-  $("#updateTitle").textContent = `Доступна версия ${data.latest}`;
+  const isGit = data.mode === "git";
+  $("#updateTitle").textContent = isGit
+    ? `Доступно обновление (${data.latest})`
+    : `Доступна версия ${data.latest}`;
   const note = String(data.notes || "").split("\n").map((l) => l.replace(/^#+\s*/, "").trim()).find(Boolean);
   $("#updateSub").textContent = data.can_apply
     ? (note ? `Нажмите для обновления · ${note.slice(0, 48)}` : "Нажмите, чтобы обновить сейчас")
@@ -5133,7 +5428,7 @@ function renderUpdate(data) {
   card.hidden = false;
   if (localStorage.getItem("vcUpdateSeen") !== data.latest) {
     localStorage.setItem("vcUpdateSeen", data.latest);
-    toast(`Вышла новая версия ${data.latest}`);
+    toast(isGit ? `Найдены новые коммиты (${data.latest})` : `Вышла новая версия ${data.latest}`);
   }
 }
 
@@ -5166,7 +5461,7 @@ function bindUpdateCard() {
       e.preventDefault();
       e.stopPropagation();
       const title = $("#updateTitle").textContent || "";
-      const version = title.replace(/^[^\d]*/, "").trim();
+      const version = card.dataset.version || title.replace(/^[^\d]*/, "").trim();
       if (version) localStorage.setItem("vcUpdateDismissed", version);
       card.hidden = true;
     });
@@ -5190,8 +5485,8 @@ window.addEventListener("hashchange", () => {
 (async function boot() {
   bindUpdateCard();
   ensureCreatorAttribution();
-  checkUpdates();
-  setInterval(checkUpdates, 30 * 60 * 1000);
+  checkUpdates(true);
+  setInterval(() => checkUpdates(false), 30 * 60 * 1000);
   await checkHealth();
   checkSystem();
   await loadFontCatalog();

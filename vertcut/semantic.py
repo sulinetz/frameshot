@@ -111,6 +111,26 @@ SYSTEM_PROMPT = """Ты — редактор вирусных вертикаль
 """
 
 
+HIGHLIGHT_SYSTEM_PROMPT = """Ты — режиссёр монтажа хайлайтов и сжатых пересказов (фильмы, стримы, длинные видео).
+Тебе дают расшифровку речи с номерами предложений и таймкодами.
+Твоя задача — отобрать ключевые сцены в хронологическом порядке так, чтобы зритель понял весь сюжет / суть видео и не заскучал.
+
+Правила:
+- Границы — только по номерам предложений. Начало и конец сцены должны быть осмысленными.
+- Выбирай сюжетные повороты, важные диалоги, кульминации, яркие шутки и эмоциональные пики.
+- Пропускай пустую болтовню, паузы, повторы, титры, приветствия и проходные сцены.
+- Оптимальная длина одной сцены — 10–45 секунд (объединяй соседние реплики одной сцены).
+- Сцены не должны пересекаться.
+- score 0..1 — важность сцены для пересказа (0.95 — ключевой поворот/кульминация, 0.75 — важная сцена, 0.5 — дополнение).
+- title — короткое название сцены (до 60 символов) на языке речи.
+- why — кратко, что происходит в этой сцене.
+
+Верни ТОЛЬКО JSON без пояснений:
+{"clips":[{"from":12,"to":24,"score":0.88,"mood":"драма","types":["story"],
+"tag":"сюжет","title":"...","why":"..."}]}
+"""
+
+
 class LLMError(Exception):
     """Ошибка запроса: статус и человеко-понятное сообщение."""
 
@@ -475,11 +495,17 @@ def _prompt(sents: List[Dict[str, Any]], indexes: List[int], duration: float,
     type_hint = ""
     if types:
         type_hint = "\nНужны только эти типы содержания: " + ", ".join(types) + "."
+    ctx = str(opts.get("llm_context") or "").strip()
+    ctx_hint = (
+        f"\nКонтекст видео от автора: {ctx}\n"
+        f"Учитывай этот контекст при отборе моментов, выборе настроения/тегов и формулировке заголовков и why в нужном тоне."
+        if ctx else ""
+    )
     return (
         f"Видео длится {_stamp(duration)}. Клипы СТРОГО от {opts.get('min_dur')} до "
         f"{opts.get('max_dur')} секунд, цель — около {opts.get('target_dur')} секунд "
         f"(объединяй соседние реплики одной сцены до нужной длительности).\n"
-        f"Верни не больше {want} лучших моментов.{mood_hint}{type_hint}\n\n"
+        f"Верни не больше {want} лучших моментов.{mood_hint}{type_hint}{ctx_hint}\n\n"
         + "\n".join(lines)
     )
 
@@ -501,6 +527,7 @@ def _cache_key(provider: str, sents: List[Dict[str, Any]], duration: float,
                   f"|{opts.get('max_dur')}|{opts.get('target_dur')}".encode())
     digest.update(("|" + ",".join(sorted(opts.get("mood_filter") or []))).encode())
     digest.update(("|t:" + ",".join(sorted(opts.get("type_filter") or []))).encode())
+    digest.update(("|ctx:" + str(opts.get("llm_context") or "").strip()).encode("utf-8"))
     for sent in sents:
         digest.update(f"|{round(float(sent['start']), 2)}|{sent['text']}".encode("utf-8"))
     return digest.hexdigest()
@@ -844,6 +871,211 @@ def find_segments(segments: List[Dict[str, Any]], media: Path, duration: float,
         if found:
             return found
     return None
+
+
+def _highlight_prompt(sents: List[Dict[str, Any]], indexes: List[int], duration: float,
+                      target_sec: float, chunk_idx: int, total_chunks: int,
+                      focus: str, llm_context: str = "") -> str:
+    chunk_dur = max(10.0, sents[indexes[-1]]["end"] - sents[indexes[0]]["start"])
+    chunk_target = max(30, int(round(target_sec * (chunk_dur / max(1.0, duration)))))
+    want = max(6, min(45, chunk_target // 14))
+    lines = [f"[{i}] {_stamp(sents[i]['start'])} {sents[i]['text']}" for i in indexes]
+    ctx_hint = (
+        f"\nКонтекст видео от автора: {llm_context.strip()}\n"
+        f"Учитывай этот контекст при отборе сцен, выборе настроения/тегов и формулировке заголовков и why."
+        if llm_context.strip() else ""
+    )
+    focus_hint = f"\nОсобый акцент пользователя: {focus.strip()}." if focus.strip() else ""
+    return (
+        f"Видео длится {_stamp(duration)}. Это часть {chunk_idx + 1} из {total_chunks}.\n"
+        f"Итоговый хайлайт всего видео должен длиться около {_stamp(target_sec)}; "
+        f"из этого фрагмента нужно отобрать примерно {_stamp(chunk_target)} ключевых сцен "
+        f"(до {want} сцен, каждая ~10–45 сек).{ctx_hint}{focus_hint}\n\n"
+        + "\n".join(lines)
+    )
+
+
+def _ask_highlight(provider: str, sents: List[Dict[str, Any]], duration: float,
+                   target_sec: float, focus: str, workdir: Optional[Path],
+                   llm_context: str = "") -> List[Dict[str, Any]]:
+    digest = hashlib.sha256()
+    digest.update(f"hl_v1|{provider}|{app_settings.model_for(provider)}|{round(duration)}|{round(target_sec)}|{focus}|{llm_context}".encode("utf-8"))
+    for sent in sents:
+        digest.update(f"|{round(float(sent['start']), 2)}|{sent['text']}".encode("utf-8"))
+    key = digest.hexdigest()
+    cached = _cache_read(_cache_path(workdir), key)
+    if cached is not None:
+        return cached
+
+    budget = int(PROVIDERS[provider]["budget_chars"])
+    chunks = _chunks(sents, budget)
+    items: List[Dict[str, Any]] = []
+    seen = set()
+    for idx, indexes in enumerate(chunks):
+        messages = [
+            {"role": "system", "content": HIGHLIGHT_SYSTEM_PROMPT},
+            {"role": "user", "content": _highlight_prompt(
+                sents, indexes, duration, target_sec, idx, len(chunks), focus, llm_context)},
+        ]
+        content, _usage = _chat(provider, messages)
+        allowed = set(indexes)
+        for item in _clean_items(_extract_json(content), len(sents),
+                                 limit=60, allowed=allowed):
+            signature = (item["from"], item["to"])
+            if signature in seen:
+                continue
+            seen.add(signature)
+            items.append(item)
+    if items:
+        _cache_write(_cache_path(workdir), key, provider, items)
+    return items
+
+
+def _select_chronological_budget(candidates: List[Dict[str, Any]], target_sec: float) -> List[Dict[str, Any]]:
+    """Отбирает самые важные непересекающиеся сцены под целевую длительность и сортирует по времени."""
+    if not candidates:
+        return []
+    ranked = sorted(candidates, key=lambda c: c["score"], reverse=True)
+    picked: List[Dict[str, Any]] = []
+    total_dur = 0.0
+    max_budget = target_sec * 1.12
+    for cand in ranked:
+        dur = max(0.0, cand["end"] - cand["start"])
+        if dur < 3.0:
+            continue
+        if any(min(p["end"], cand["end"]) - max(p["start"], cand["start"]) > 1.0 for p in picked):
+            continue
+        if picked and total_dur >= target_sec:
+            break
+        if picked and total_dur + dur > max_budget and total_dur >= target_sec * 0.8:
+            continue
+        picked.append(cand)
+        total_dur += dur
+
+    picked.sort(key=lambda c: c["start"])
+    merged: List[Dict[str, Any]] = []
+    for cand in picked:
+        if merged and cand["start"] - merged[-1]["end"] <= 1.8:
+            prev = merged[-1]
+            prev["end"] = round(max(prev["end"], cand["end"]), 3)
+            prev["duration"] = round(prev["end"] - prev["start"], 2)
+            prev["score"] = round(max(prev["score"], cand["score"]), 4)
+            prev["words"] = list(prev.get("words") or []) + list(cand.get("words") or [])
+            if cand.get("text"):
+                prev["text"] = (prev.get("text", "") + " " + cand["text"]).strip()
+        else:
+            merged.append(dict(cand))
+    return merged
+
+
+def find_highlight_scenes(segments: List[Dict[str, Any]], media: Path, duration: float,
+                          opts: Optional[Dict[str, Any]] = None,
+                          workdir: Optional[Path] = None,
+                          wav: Optional[Path] = None,
+                          energy_offset: float = 0.0) -> List[Dict[str, Any]]:
+    """Отбирает ключевые сцены в хронологическом порядке для длинного хайлайта/пересказа."""
+    opts = opts or {}
+    target_min = max(1.0, float(opts.get("highlight_target_min") or 10))
+    target_sec = min(duration, target_min * 60.0)
+    focus = str(opts.get("highlight_focus") or "").strip()
+    llm_context = str(opts.get("llm_context") or "").strip()
+    use_dynamics = bool(opts.get("highlight_use_dynamics", True))
+    picker = str(opts.get("picker") or "auto")
+    sents = analyze.build_sentences(segments)
+
+    curve, mean_db = analyze.energy_curve(media, wav=wav)
+    hop = 0.25
+    candidates: List[Dict[str, Any]] = []
+
+    if picker != "local" and len(sents) >= 4 and duration >= 10:
+        chain = ["deepseek", "openrouter", "polza", "gemini"] if picker == "auto" else [picker]
+        for provider in chain:
+            if provider not in PROVIDERS or not app_settings.api_key(provider):
+                continue
+            try:
+                items = _ask_highlight(provider, sents, duration, target_sec, focus, workdir, llm_context=llm_context)
+            except Exception as exc:  # noqa: BLE001
+                if DEBUG:
+                    print(f"[semantic.highlight] {provider}: {exc}")
+                continue
+            if not items:
+                continue
+            hl_opts = {**opts, "min_dur": 8, "max_dur": 75, "min_score": 0.0, "mood_filter": [], "type_filter": []}
+            candidates = _to_candidates(items, sents, duration, hl_opts, curve, mean_db, hop, energy_offset, provider)
+            if candidates:
+                break
+
+    if not candidates and len(sents) >= 2:
+        candidates = analyze.find_segments(
+            segments, media, duration,
+            count=max(12, int(target_sec // 18)),
+            min_dur=8, max_dur=65, target_dur=25,
+            wav=wav, energy_offset=energy_offset,
+        )
+
+    if use_dynamics:
+        for cand in candidates:
+            energy = analyze._energy_stats(
+                curve, mean_db, cand["start"] + energy_offset, cand["end"] + energy_offset, hop)
+            cand["score"] = round(cand["score"] + energy["boost"] * 0.12, 4)
+
+        covered = sum(max(0.0, c["end"] - c["start"]) for c in candidates)
+        if covered < target_sec * 0.72 and duration > 20:
+            need_cnt = max(4, int((target_sec - covered) // 16))
+            action_cands = analyze.find_action_segments(
+                media, duration, count=need_cnt, min_dur=8, max_dur=28,
+                wav=wav, energy_offset=energy_offset,
+            )
+            for ac in action_cands:
+                if not any(min(c["end"], ac["end"]) - max(c["start"], ac["start"]) > 1.0 for c in candidates):
+                    candidates.append(ac)
+
+    return _select_chronological_budget(candidates, target_sec)
+
+
+def generate_promo_copy(scenes: List[Dict[str, Any]], opts: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Генерирует 4 варианта заголовка, описание и хэштеги на основе отобранных сцен и контекста."""
+    opts = opts or {}
+    picker = str(opts.get("picker") or "auto")
+    chain = ["deepseek", "openrouter", "polza", "gemini"] if picker in ("auto", "local") else [picker]
+    ctx = str(opts.get("llm_context") or "").strip()
+    summary_lines = []
+    for idx, sc in enumerate(scenes[:40], start=1):
+        title = str(sc.get("title") or "").strip()
+        why = str((sc.get("settings") or {}).get("why") or sc.get("why") or "").strip()
+        summary_lines.append(f"{idx}. {title}" + (f" — {why}" if why else ""))
+    if not summary_lines:
+        return {"ok": False, "message": "Нет сцен для генерации описания."}
+
+    ctx_block = f"\nКонтекст видео от автора: {ctx}\n" if ctx else ""
+    prompt = (
+        f"Вот список ключевых сцен итогового ролика:{ctx_block}\n"
+        + "\n".join(summary_lines)
+        + "\n\nПридумай:\n"
+        "1) 4 цепляющих заголовка (разные стили: интрига, юмор/дерзкий, сюжетный, короткий для Shorts).\n"
+        "2) Живое описание ролика (2–4 предложения) на языке сцен.\n"
+        "3) 6–10 релевантных хэштегов.\n"
+        'Верни ТОЛЬКО JSON: {"titles":["..."],"description":"...","hashtags":["#..."]}'
+    )
+    sys_msg = "Ты — опытный YouTube/TikTok-продюсер. Пиши ярко, естественно, без канцелярита и лишней цензуры."
+
+    for provider in chain:
+        if provider not in PROVIDERS or not app_settings.api_key(provider):
+            continue
+        try:
+            content, _ = _chat(provider, [
+                {"role": "system", "content": sys_msg},
+                {"role": "user", "content": prompt},
+            ])
+            parsed = _extract_json(content) or {}
+            titles = [str(t).strip() for t in (parsed.get("titles") or []) if str(t).strip()][:5]
+            desc = str(parsed.get("description") or "").strip()
+            tags = [str(h).strip() for h in (parsed.get("hashtags") or []) if str(h).strip()][:12]
+            if titles or desc:
+                return {"ok": True, "provider": provider, "titles": titles, "description": desc, "hashtags": tags}
+        except Exception:  # noqa: BLE001
+            continue
+    return {"ok": False, "message": "Не удалось сгенерировать: проверьте API-ключ нейросети в настройках."}
 
 
 def check_key(provider: str) -> Dict[str, Any]:
