@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://sulinetz.github.io/frameshot/"><img src="https://img.shields.io/badge/Сайт-frameshot-2563eb?style=flat-square" alt="Сайт"></a>
-  <a href="https://github.com/sulinetz/frameshot/releases/latest"><img src="https://img.shields.io/github/v/release/sulinetz/frameshot?style=flat-square&color=0ea5e9&label=Релиз" alt="Релиз"></a>
+  <a href="https://github.com/sulinetz/frameshot/releases/latest"><img src="https://img.shields.io/github/v/release/sulinetz/frameshot?style=flat-square&color=0ea5e9&label=Release" alt="Release"></a>
   <a href="https://t.me/sulinetz"><img src="https://img.shields.io/badge/Telegram-@sulinetz-26A5E4?style=flat-square&logo=telegram&logoColor=white" alt="Telegram @sulinetz"></a>
   <img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python">
   <img src="https://img.shields.io/badge/CUDA%20%7C%20NVENC-GPU-10b981?style=flat-square" alt="CUDA">
