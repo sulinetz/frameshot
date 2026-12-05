@@ -193,3 +193,5 @@ If FrameShot saves you time, you can support development:
 ## License & Author
 
 **FrameShot** is created by [@sulinetz](https://t.me/sulinetz). Source code and licensing terms are detailed in [`LICENSE`](LICENSE) and [`NOTICE.md`](NOTICE.md); third-party libraries are listed in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+
+> **Disclaimer:** FrameShot is a local tool for processing your own or licensed media. Users are solely responsible for complying with copyright laws and platform terms of service when downloading, editing, or publishing videos.

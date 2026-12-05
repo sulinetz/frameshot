@@ -3756,7 +3756,8 @@ function openEditor(clipId) {
   if (!clip) return;
   const project = state.detail.project;
   const liveDur = (project.meta && project.meta.live_duration) || 0;
-  const maxT = Math.max(1, (project.duration || liveDur || clip.end) - 0.2);
+  const knownDur = Number(project.duration || liveDur || 0);
+  const maxT = knownDur > 0 ? Math.max(1, knownDur - 0.2) : Math.max(1, clip.end + 120);
   const s = clip.settings || {};
   const accent = s.accent || "yellow";
   const fontKey = s.sub_font || "montserrat";
@@ -4980,9 +4981,13 @@ function openEditor(clipId) {
   $$("#modal .nudge-row button").forEach((btn) => btn.addEventListener("click", () => {
     const [field, kind] = btn.dataset.nudge.split(":");
     const el = field === "start" ? start : end;
-    let value = Number(el.value);
+    const prev = Number(el.value);
+    let value = prev;
     value = kind === "word" ? snapToWord(value, field) : value + Number(kind);
     value = Math.max(0, Math.min(maxT, value));
+    if (kind !== "word" && Number(kind) > 0 && value <= prev + 1e-4 && prev >= maxT - 0.05) {
+      toast(`Достигнут конец исходного видео (${maxT.toFixed(1)} с)`);
+    }
     el.value = value;
     el.dispatchEvent(new Event("input"));
   }));
