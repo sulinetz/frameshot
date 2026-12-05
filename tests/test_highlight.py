@@ -13,6 +13,7 @@ from vertcut import db, main, pipeline, semantic
 
 class HighlightTest(unittest.TestCase):
     def setUp(self):
+        db.init_db()
         self._tmp = tempfile.TemporaryDirectory()
         self._orig_projects = pipeline.PROJECTS_DIR
         self._orig_main_projects = main.PROJECTS_DIR

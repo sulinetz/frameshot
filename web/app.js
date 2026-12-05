@@ -49,6 +49,16 @@ const fmtDur = (sec) => {
   return `${m}:${String(s).padStart(2, "0")}`;
 };
 
+const fmtTime = (sec) => {
+  sec = Math.max(0, Math.round(sec || 0));
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  return h > 0
+    ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`
+    : `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+};
+
 const plural = (n, one, few, many) => {
   const m10 = n % 10, m100 = n % 100;
   if (m10 === 0 || (m10 >= 5 && m10 <= 9) || (m100 >= 11 && m100 <= 14)) return many;
@@ -1892,6 +1902,10 @@ async function poll() {
   if (!state.current) return;
   const wasBusy = isBusy(state.detail);
   const detail = await loadDetail(false);
+  if (!detail && wasBusy) {
+    schedulePoll(2500);
+    return;
+  }
   if (isBusy(detail)) schedulePoll(1300);
   else if (detail) {
     loadProjects();
