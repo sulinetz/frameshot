@@ -1079,9 +1079,7 @@
             <button class="active" data-tab="frame">Кадр и формат</button>
             <button data-tab="ai">Нейросеть</button>
             <button data-tab="interface">Интерфейс</button>
-            <button disabled title="Появится позже">Папки</button>
-            <button disabled title="Появится позже">Обновления</button>
-            <button disabled title="Появится позже">Горячие клавиши</button>
+            <button data-tab="updates">Обновления</button>
           </div>
           <div class="settings-body">
             <div id="settingsFrame">
@@ -1220,32 +1218,33 @@
               <div class="opt-hint">Ключи хранятся в папке данных приложения и не попадают ни в проект, ни в репозиторий. Пустое поле не стирает сохранённый ключ. Выбор «кто ищет моменты» — на шаге «Нарезка».</div>
             </div>
             <div id="settingsInterface" hidden>
-            <div class="field"><label>Обновления <span class="muted" id="setAppVersion"></span></label>
-              <label class="toggle"><input type="checkbox" id="setCheckUpdates" checked /><span class="track"></span><span>Проверять обновления при запуске</span></label>
-              <div class="wz-actions" style="margin-top:8px">
-                <button class="btn-ghost" id="checkUpdatesNowBtn" type="button">Проверить сейчас</button>
-                <span class="opt-hint" id="updateCheckStatus"></span>
+              <div class="field"><label>Анимации интерфейса</label>
+                <label class="toggle"><input type="checkbox" id="setMotion" ${currentMotion() === "on" ? "checked" : ""}/><span class="track"></span><span>Плавные появления и наведения</span></label>
+                <div class="opt-hint">Если система просит «уменьшить движение», анимации можно включить здесь вручную.</div>
+              </div>
+              <div class="field"><label>Тема оформления</label>
+                <label class="wz-row"><input type="radio" name="wzTheme" value="dark" ${currentTheme() === "dark" ? "checked" : ""}/> <b>Тёмная</b><span>как раньше</span></label>
+                <label class="wz-row"><input type="radio" name="wzTheme" value="light" ${currentTheme() === "light" ? "checked" : ""}/> <b>Светлая</b><span>новая, тёплая</span></label>
+              </div>
+              <div class="field"><label>Экран создания клипов</label>
+                <label class="wz-row"><input type="radio" name="wzUi" value="wizard" ${usesWizard() ? "checked" : ""}/> <b>Мастер по шагам</b>
+                  <span>источник → кадр → субтитры → количество</span></label>
+                <label class="wz-row"><input type="radio" name="wzUi" value="classic" ${!usesWizard() ? "checked" : ""}/> <b>Старый экран</b>
+                  <span>все настройки одной страницей</span></label>
               </div>
             </div>
-            <div class="field"><label>Анимации интерфейса</label>
-              <label class="toggle"><input type="checkbox" id="setMotion" ${currentMotion() === "on" ? "checked" : ""}/><span class="track"></span><span>Плавные появления и наведения</span></label>
-              <div class="opt-hint">Если система просит «уменьшить движение», анимации можно включить здесь вручную.</div>
+            <div id="settingsUpdates" hidden>
+              <div class="field"><label>Обновления <span class="muted" id="setAppVersion"></span></label>
+                <label class="toggle"><input type="checkbox" id="setCheckUpdates" checked /><span class="track"></span><span>Проверять обновления при запуске</span></label>
+                <div class="wz-actions">
+                  <button class="btn-ghost" id="checkUpdatesNowBtn" type="button">Проверить сейчас</button>
+                  <span class="opt-hint" id="updateCheckStatus"></span>
+                </div>
+              </div>
+              <div class="field"><label>О программе</label>
+                <div class="opt-hint"><b>FrameShot</b> — локальный нарезчик клипов. Автор: <a href="https://t.me/sulinetz" data-external="1" target="_blank" rel="noopener" style="color:var(--accent-2,#38bdf8);text-decoration:underline">@sulinetz (Telegram)</a>.</div>
+              </div>
             </div>
-            <div class="field"><label>Тема оформления</label>
-              <label class="wz-row"><input type="radio" name="wzTheme" value="dark" ${currentTheme() === "dark" ? "checked" : ""}/> <b>Тёмная</b><span>как раньше</span></label>
-              <label class="wz-row"><input type="radio" name="wzTheme" value="light" ${currentTheme() === "light" ? "checked" : ""}/> <b>Светлая</b><span>новая, тёплая</span></label>
-            </div>
-            <div class="field"><label>Экран создания клипов</label>
-              <label class="wz-row"><input type="radio" name="wzUi" value="wizard" ${usesWizard() ? "checked" : ""}/> <b>Мастер по шагам</b>
-                <span>источник → кадр → субтитры → количество</span></label>
-              <label class="wz-row"><input type="radio" name="wzUi" value="classic" ${!usesWizard() ? "checked" : ""}/> <b>Старый экран</b>
-                <span>все настройки одной страницей</span></label>
-            </div>
-            <div class="field"><label>О программе</label>
-              <div class="opt-hint"><b>FrameShot</b> — локальный нарезчик клипов. Автор: <a href="https://t.me/sulinetz" data-external="1" target="_blank" rel="noopener" style="color:var(--accent-2,#38bdf8);text-decoration:underline">@sulinetz (Telegram)</a>.</div>
-            </div>
-            </div>
-            <div class="opt-hint">Остальные вкладки появятся позже — место под них уже готово.</div>
           </div>
         </div>
       </div>`;
@@ -1258,6 +1257,7 @@
       $("#settingsFrame").hidden = tab.dataset.tab !== "frame";
       $("#settingsInterface").hidden = tab.dataset.tab !== "interface";
       $("#settingsAi").hidden = tab.dataset.tab !== "ai";
+      $("#settingsUpdates").hidden = tab.dataset.tab !== "updates";
     }));
     bindAiSettings();
     const saveFrame = () => {
