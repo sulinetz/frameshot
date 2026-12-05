@@ -1,4 +1,4 @@
-<p align="right">**English** | [Русский](README.ru.md)</p>
+<p align="right"><strong>English</strong> | <a href="README.ru.md">Русский</a></p>
 
 <p align="center">
   <img src="docs/brand.png" alt="FrameShot" width="84" />
@@ -27,11 +27,13 @@
 
 ---
 
-[Project Page](https://sulinetz.github.io/frameshot/) ·
-[Download Release](https://github.com/sulinetz/frameshot/releases/latest) ·
-[Telegram @sulinetz](https://t.me/sulinetz) ·
-[Windows Guide](docs/WINDOWS.md) ·
-[Changelog](CHANGELOG.md)
+<p align="center">
+  <a href="https://sulinetz.github.io/frameshot/">Project Page</a> ·
+  <a href="https://github.com/sulinetz/frameshot/releases/latest">Download Release</a> ·
+  <a href="https://t.me/sulinetz">Telegram @sulinetz</a> ·
+  <a href="docs/WINDOWS.md">Windows Guide</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
 
 ## Contents
 
