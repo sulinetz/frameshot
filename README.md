@@ -179,6 +179,7 @@ docs/       лендинг на GitHub Pages и документация
 ## Поддержать проект (Donate)
 
 Если FrameShot экономит вам время — можно поддержать разработку:
+- **Boosty (карты РФ и зарубежные):** [boosty.to/frameshot](https://boosty.to/frameshot/donate)
 - **USDT (TRC-20 / Tron):** `TWLVMzu3WeXdoNQXwMpwZrRwSgKgct5aje`
 - **DonationAlerts:** [Отправить чаевые](https://www.donationalerts.com/gateway/trampoline/dalinkuserpage/474120/url?signature=0e6e2041169c2f895b18cb6fbaf6ff92eadb70971b2bd5bfd89da051e6575420)
 

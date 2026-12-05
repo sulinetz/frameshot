@@ -5332,6 +5332,7 @@ function openTipsModal(brand) {
   const b = brand || state.brand || _b64Brand();
   const tipsUrl = String(b.tips_url || "").trim();
   const sberUrl = String(b.sber_tips_url || "").trim();
+  const boostyUrl = String(b.boosty_url || "https://boosty.to/frameshot/donate").trim();
   const usdt = String(b.usdt_trc20 || "TWLVMzu3WeXdoNQXwMpwZrRwSgKgct5aje").trim();
   $("#modal").innerHTML = `
     <div class="modal-backdrop" data-close="1"></div>
@@ -5360,7 +5361,10 @@ function openTipsModal(brand) {
         <div class="tips-card" style="padding:12px 14px;gap:8px;align-items:stretch;text-align:left">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
             <b>Крипта · USDT (TRC-20 / Tron)</b>
-            <button type="button" class="mini-btn" id="copyUsdtBtn">Скопировать адрес</button>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              ${boostyUrl ? `<a class="mini-btn" href="${esc(boostyUrl)}" data-external="1" target="_blank" rel="noopener">Boosty (Cards)</a>` : ""}
+              <button type="button" class="mini-btn" id="copyUsdtBtn">Скопировать адрес</button>
+            </div>
           </div>
           <code style="font-size:12.5px;word-break:break-all;opacity:.9">${esc(usdt)}</code>
         </div>` : ""}
