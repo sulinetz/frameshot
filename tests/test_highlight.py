@@ -151,6 +151,18 @@ class HighlightTest(unittest.TestCase):
         self.assertEqual(copy_res.json()["titles"], ["Топ развязка"])
         db.delete_project(pid)
 
+    def test_highlight_no_speech_empty_segments(self):
+        with mock.patch.object(semantic.analyze, "energy_curve", return_value=([-10.0] * 400, -20.0)), \
+             mock.patch.object(semantic.analyze, "find_action_segments", return_value=[
+                 {"start": 5.0, "end": 20.0, "score": 0.9, "title": "Экшен 1", "words": []}
+             ]):
+            scenes = semantic.find_highlight_scenes(
+                [], Path("dummy.mp4"), 120.0,
+                opts={"picker": "deepseek", "highlight_target_min": 1, "highlight_use_dynamics": True},
+            )
+        self.assertEqual(len(scenes), 1)
+        self.assertEqual(scenes[0]["title"], "Экшен 1")
+
 
 if __name__ == "__main__":
     unittest.main()

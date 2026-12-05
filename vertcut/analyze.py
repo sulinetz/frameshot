@@ -977,6 +977,12 @@ def _motion_curve(media: Path, duration: float) -> Tuple[List[float], float]:
     except Exception:  # noqa: BLE001
         try:
             proc.kill()
+            proc.wait(timeout=2)
+        except Exception:  # noqa: BLE001
+            pass
+    finally:
+        try:
+            proc.stdout.close()
         except Exception:  # noqa: BLE001
             pass
     if not deltas:

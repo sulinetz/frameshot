@@ -997,7 +997,7 @@ def process_project(pid: str) -> None:
         if opts.get("task_mode") == "highlight":
             progress(0.55, "Отбор ключевых сцен для хайлайта")
             found = semantic.find_highlight_scenes(
-                transcript["segments"], source, duration, opts=opts,
+                (transcript or {}).get("segments") or [], source, duration, opts=opts,
                 workdir=workdir, wav=wav, energy_offset=energy_offset,
             )
             if not found:
