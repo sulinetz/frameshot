@@ -1070,6 +1070,23 @@ def project_retry(pid: str, body: RetryIn = RetryIn()) -> Dict[str, Any]:
     return db.get_project(pid) or project
 
 
+@app.post("/api/projects/open-folder")
+def open_projects_folder(pid: Optional[str] = None) -> Dict[str, Any]:
+    target = (PROJECTS_DIR / pid) if pid else PROJECTS_DIR
+    target.mkdir(parents=True, exist_ok=True)
+    import os, sys, subprocess
+    try:
+        if sys.platform.startswith("win"):
+            os.startfile(str(target))  # type: ignore[attr-defined]
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", str(target)])
+        else:
+            subprocess.Popen(["xdg-open", str(target)])
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(500, f"Не удалось открыть папку: {exc}") from exc
+    return {"ok": True, "path": str(target)}
+
+
 @app.delete("/api/projects/{pid}")
 def project_delete(pid: str) -> Dict[str, Any]:
     if not db.get_project(pid):

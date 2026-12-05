@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from . import db
-from .config import DATA_DIR
+from .config import DATA_DIR, PROJECTS_DIR
 
 DEFAULT_ACCOUNT_ID = "tiktok-main"
 UPLOAD_URL = "https://www.tiktok.com/tiktokstudio/upload?from=creator_center&tab=video"
@@ -415,6 +415,19 @@ def enqueue_project_clips(
     chosen_mode = mode if mode in VALID_MODES else cfg["mode"]
 
     all_clips = [c for c in db.list_clips(project_id) if c.get("status") == "ready" and c.get("path")]
+    if not all_clips:
+        hl_path = PROJECTS_DIR / project_id / "highlight.mp4"
+        if hl_path.exists() and hl_path.stat().st_size > 1024:
+            all_clips = [{
+                "id": f"hl:{project_id}",
+                "project_id": project_id,
+                "idx": 0,
+                "start": 0.0,
+                "end": float((project.get("meta") or {}).get("highlight", {}).get("duration") or 0.0),
+                "title": str(project.get("title") or "Highlight"),
+                "path": str(hl_path),
+                "settings": {"main_tag": "highlight"},
+            }]
     export_order = str((project.get("options") or {}).get("export_order") or "chrono").lower()
     if export_order == "score":
         all_clips.sort(key=lambda c: (-float(c.get("score") or 0.0), float(c.get("start") or 0.0), int(c.get("idx") or 0)))

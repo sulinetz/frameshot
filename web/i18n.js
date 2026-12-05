@@ -14,6 +14,7 @@
     "Прямой эфир": "Livestream",
     "Автопостинг TikTok": "TikTok Auto-Post",
     "Настройки": "Settings",
+    "Папка проектов": "Projects Folder",
     "Светлая тема": "Light Theme",
     "Тёмная тема": "Dark Theme",
     "История": "History",

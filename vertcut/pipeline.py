@@ -1932,4 +1932,11 @@ def export_zip(project_id: str, dest: Path) -> Path:
 
 
 def delete_project_files(project_id: str) -> None:
-    shutil.rmtree(PROJECTS_DIR / project_id, ignore_errors=True)
+    target = PROJECTS_DIR / project_id
+    for _ in range(3):
+        if not target.exists():
+            return
+        shutil.rmtree(target, ignore_errors=True)
+        if not target.exists():
+            return
+        time.sleep(0.3)

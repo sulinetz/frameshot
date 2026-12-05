@@ -2422,6 +2422,7 @@ function highlightResultsHTML(project, clips) {
     </div>
     <div class="project-actions">
       ${hlUrl ? `<a class="btn-primary" href="${esc(hlUrl)}" download="highlight.mp4" style="display:inline-flex;align-items:center;gap:7px">Скачать хайлайт</a>` : ""}
+      ${hlUrl ? `<button type="button" class="btn-ghost" id="hlTikTokBtn">В очередь TikTok</button>` : ""}
       <button type="button" class="btn-ghost" id="hlChaptersBtn" title="Скопировать таймкоды для YouTube">Главы (YouTube)</button>
       <a class="btn-ghost" href="/api/projects/${project.id}/highlight/edl" download="highlight_${project.id}.edl" style="display:inline-flex;align-items:center">Экспорт EDL</a>
       <button type="button" class="btn-ghost" id="hlGenCopyBtn">Заголовки (AI)</button>
@@ -2543,6 +2544,13 @@ function bindHighlight() {
       } catch (err) {
         toast(err.message || "Не удалось скопировать главы", "err");
       }
+    });
+  }
+
+  const ttBtn = $("#hlTikTokBtn");
+  if (ttBtn) {
+    ttBtn.addEventListener("click", () => {
+      openTikTokEnqueueModal(state.detail.project, []);
     });
   }
 
@@ -2910,7 +2918,11 @@ $("#main").addEventListener("click", async (e) => {
       try { await window.pywebview.api.open_project_folder(state.detail.project.id); }
       catch (err) { toast(err.message, "err"); }
     } else {
-      toast("Папка с клипами доступна в настольной версии приложения");
+      try {
+        await api(`/api/projects/open-folder?pid=${encodeURIComponent(state.detail.project.id)}`, { method: "POST" });
+      } catch (err) {
+        toast(err.message || "Не удалось открыть папку", "err");
+      }
     }
     return;
   }
@@ -5340,6 +5352,17 @@ function ensureCreatorAttribution(brand) {
   if (tipsBtn && !tipsBtn.dataset.bound) {
     tipsBtn.dataset.bound = "1";
     tipsBtn.addEventListener("click", () => openTipsModal(state.brand || b));
+  }
+  const pfBtn = $("#projectsFolderBtn");
+  if (pfBtn && !pfBtn.dataset.bound) {
+    pfBtn.dataset.bound = "1";
+    pfBtn.addEventListener("click", async () => {
+      try {
+        await api("/api/projects/open-folder", { method: "POST" });
+      } catch (err) {
+        toast(err.message || "Не удалось открыть папку проектов", "err");
+      }
+    });
   }
 }
 
