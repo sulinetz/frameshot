@@ -176,6 +176,12 @@ docs/       лендинг на GitHub Pages и документация
 
 Результат: **515 passed, 4 skipped** (включая реальные прогоны FFmpeg и проверки API).
 
+## Поддержать проект (Donate)
+
+Если FrameShot экономит вам время — можно поддержать разработку:
+- **USDT (TRC-20 / Tron):** `TWLVMzu3WeXdoNQXwMpwZrRwSgKgct5aje`
+- **DonationAlerts:** [Отправить чаевые](https://www.donationalerts.com/gateway/trampoline/dalinkuserpage/474120/url?signature=0e6e2041169c2f895b18cb6fbaf6ff92eadb70971b2bd5bfd89da051e6575420)
+
 ## Лицензия и авторство
 
 **FrameShot** разработан [@sulinetz](https://t.me/sulinetz). Исходники и лицензионные условия описаны в [`LICENSE`](LICENSE) и [`NOTICE.md`](NOTICE.md); сторонние библиотеки — в [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

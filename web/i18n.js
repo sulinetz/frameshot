@@ -99,6 +99,8 @@
     "загрузить файл": "upload file",
     "Telegram-бот токен": "Telegram Bot Token",
     "Telegram Chat ID": "Telegram Chat ID",
+    "Крипта · USDT (TRC-20 / Tron)": "Crypto · USDT (TRC-20 / Tron)",
+    "Скопировать адрес": "Copy address",
     "Поиск по расшифровке фильма / стрима…": "Search transcript…",
     "Например: это аниме про юмор, высмеивание типичных сюжетов и фансервис — подбирай заголовки, теги и моменты в этом духе…": "E.g.: anime parody with absurd humor — pick matching titles, tags and scenes…"
   };

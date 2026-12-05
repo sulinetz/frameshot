@@ -5332,6 +5332,7 @@ function openTipsModal(brand) {
   const b = brand || state.brand || _b64Brand();
   const tipsUrl = String(b.tips_url || "").trim();
   const sberUrl = String(b.sber_tips_url || "").trim();
+  const usdt = String(b.usdt_trc20 || "TWLVMzu3WeXdoNQXwMpwZrRwSgKgct5aje").trim();
   $("#modal").innerHTML = `
     <div class="modal-backdrop" data-close="1"></div>
     <div class="modal-panel" style="width:min(620px,95vw)">
@@ -5355,6 +5356,14 @@ function openTipsModal(brand) {
             ${sberUrl ? `<a class="btn-ghost" href="${esc(sberUrl)}" data-external="1" target="_blank" rel="noopener">Открыть в Сбере / СБП</a>` : ""}
           </div>
         </div>
+        ${usdt ? `
+        <div class="tips-card" style="padding:12px 14px;gap:8px;align-items:stretch;text-align:left">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+            <b>Крипта · USDT (TRC-20 / Tron)</b>
+            <button type="button" class="mini-btn" id="copyUsdtBtn">Скопировать адрес</button>
+          </div>
+          <code style="font-size:12.5px;word-break:break-all;opacity:.9">${esc(usdt)}</code>
+        </div>` : ""}
       </div>
       <div class="modal-foot">
         <a class="btn-ghost" href="${esc(b.url)}" data-external="1" target="_blank" rel="noopener">Telegram ${esc(b.author || "@sulinetz")}</a>
@@ -5362,6 +5371,17 @@ function openTipsModal(brand) {
       </div>
     </div>`;
   $("#modal").classList.remove("hidden");
+  const copyBtn = $("#copyUsdtBtn");
+  if (copyBtn && usdt) {
+    copyBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(usdt);
+        toast("Адрес USDT (TRC-20) скопирован");
+      } catch (_) {
+        toast(usdt);
+      }
+    });
+  }
 }
 
 async function checkHealth() {
