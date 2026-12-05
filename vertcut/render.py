@@ -527,6 +527,12 @@ def _run_ffmpeg(cmd: List[str], duration: float,
         stop.set()
         reader.join(timeout=2)
         pilot.join(timeout=2)
+        for pipe in (proc.stdout, proc.stderr):
+            if pipe is not None:
+                try:
+                    pipe.close()
+                except Exception:  # noqa: BLE001
+                    pass
     code = returncode if returncode is not None else proc.poll()
     return {"returncode": code, "tail": "".join(tail),
             "killed": state["killed"], "cancelled": state["cancel"]}
