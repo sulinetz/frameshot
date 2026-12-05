@@ -1,3 +1,5 @@
+<p align="right">**English** | [Русский](README.ru.md)</p>
+
 <p align="center">
   <img src="docs/brand.png" alt="FrameShot" width="84" />
 </p>
@@ -5,13 +7,12 @@
 <h1 align="center">FrameShot</h1>
 
 <p align="center">
-  <b>Одно длинное видео → десятки вертикальных клипов, 10-минутный хайлайт-пересказ и автопостинг в TikTok.</b><br>
-  Бесплатная локальная альтернатива OpusClip и Vizard: без облака, подписок, водяных знаков и лимитов.<br>
-  <sub>Free local OpusClip / Vizard alternative — Shorts, 16:9 movie/stream highlights, Whisper + DeepSeek, TikTok autoposting.</sub>
+  <b>One long video → dozens of vertical clips, a 10-minute 16:9 highlight recap, WebM/GIF loops, and TikTok auto-posting.</b><br>
+  A free local alternative to Opus Clip and Vizard: no cloud uploads, no monthly subscriptions, no watermarks, running on your own GPU.
 </p>
 
 <p align="center">
-  <a href="https://sulinetz.github.io/frameshot/"><img src="https://img.shields.io/badge/Сайт-frameshot-2563eb?style=flat-square" alt="Сайт"></a>
+  <a href="https://sulinetz.github.io/frameshot/"><img src="https://img.shields.io/badge/Website-frameshot-2563eb?style=flat-square" alt="Website"></a>
   <a href="https://github.com/sulinetz/frameshot/releases/latest"><img src="https://img.shields.io/github/v/release/sulinetz/frameshot?style=flat-square&color=0ea5e9&label=Release" alt="Release"></a>
   <a href="https://boosty.to/frameshot/donate"><img src="https://img.shields.io/badge/Boosty-Donate-f15f2c?style=flat-square" alt="Boosty Donate"></a>
   <a href="https://t.me/sulinetz"><img src="https://img.shields.io/badge/Telegram-@sulinetz-26A5E4?style=flat-square&logo=telegram&logoColor=white" alt="Telegram @sulinetz"></a>
@@ -21,71 +22,84 @@
 </p>
 
 <p align="center">
-  <img src="docs/github/demo.gif" alt="Демо FrameShot: 16:9 в 9:16" width="82%">
+  <img src="docs/github/demo.gif" alt="FrameShot Demo: 16:9 to 9:16" width="82%">
 </p>
 
 ---
 
-[Страница проекта](https://sulinetz.github.io/frameshot/) ·
-[Скачать релиз](https://github.com/sulinetz/frameshot/releases/latest) ·
+[Project Page](https://sulinetz.github.io/frameshot/) ·
+[Download Release](https://github.com/sulinetz/frameshot/releases/latest) ·
 [Telegram @sulinetz](https://t.me/sulinetz) ·
-[Windows](docs/WINDOWS.md) ·
+[Windows Guide](docs/WINDOWS.md) ·
 [Changelog](CHANGELOG.md)
 
-## Содержание
+## Contents
 
-- [Что умеет FrameShot](#что-умеет-frameshot)
-- [Быстрый старт](#быстрый-старт)
-- [Автопостинг в TikTok](#автопостинг-в-tiktok)
-- [Звук и внешний дубляж](#звук-и-внешний-дубляж)
-- [Нейросети и поиск без речи](#нейросети-и-поиск-без-речи)
-- [Процессор и видеокарта](#процессор-и-видеокарта)
-- [Настройки и переменные](#настройки-и-переменные)
-- [Тесты и структура](#тесты-и-структура)
-- [Лицензия и авторство](#лицензия-и-авторство)
+- [FrameShot vs Cloud Clippers](#frameshot-vs-cloud-clippers-opus-clip--vizard)
+- [What FrameShot Can Do](#what-frameshot-can-do)
+- [Quick Start](#quick-start)
+- [TikTok Auto-Posting](#tiktok-auto-posting)
+- [Audio & External Dubbing](#audio--external-dubbing)
+- [AI & Speechless Detection](#ai--speechless-detection)
+- [CPU & GPU Acceleration](#cpu--gpu-acceleration)
+- [Settings & Environment Variables](#settings--environment-variables)
+- [Tests & Structure](#tests--structure)
+- [Support the Project](#support-the-project)
+- [License & Author](#license--author)
 
-## Что умеет FrameShot
+## FrameShot vs Cloud Clippers (Opus Clip / Vizard)
 
-| Возможность | Как работает |
+| Feature | FrameShot (Local) | Cloud Clippers (Opus Clip / Vizard) |
+|---|---|---|
+| **Price & Subscriptions** | **100% Free**, no watermarks, no minute limits | $15–$30+/month, credit burn & export limits |
+| **Privacy & Offline Mode** | **100% local** on your PC/GPU (works completely offline) | Videos uploaded to third-party cloud servers |
+| **Source File Size** | **Unlimited** (multi-hour 10+ GB movies & VODs) | Strict file size & duration caps per tier |
+| **Local LLMs & Own Keys** | **Ollama / LM Studio** (free) or your own DeepSeek / Gemini / OpenRouter / Polza.ai keys | Locked to proprietary cloud models |
+| **External Dubbing** | **Built-in** (`.ac3`, `.mka`, `.mkv`, etc. with offset sync & ASR from dub track) | Not supported |
+| **WebM / GIF Loops** | **1-click seamless loops** from 3 s (muted WebM / GIF) | Usually MP4 only |
+
+## What FrameShot Can Do
+
+| Feature | How it works |
 |---|---|
-| **Хайлайт / Пересказ (16:9)** | Сжимает 2-часовой фильм, стрим или выпуск в 5–15 минут строго по хронологии с плавными склейками, автоприглушением музыки (ducking), подрезкой `±1 с`, поиском по тексту и экспортом глав YouTube / `EDL`. |
-| **Контекст для нейросети** | Свободное окно описания жанра и стиля видео (с быстрыми пресетами и историей) — DeepSeek/Gemini понимают юмор, лор и фансервис и подбирают точные заголовки, теги и сцены. |
-| **AI-заголовки и описания** | Генерация 4 вариантов заголовка, описания и хэштегов на основе отобранных сцен и вашего контекста. |
-| **Стримы и реакции (ROI)** | Автопоиск или ручная разметка вебки и окна фильма/игры мышкой прямо на кадре — лицо крупно сверху/снизу, контент не обрезается. |
-| **Фильмы и автообрезка полос** | `ffmpeg cropdetect` сам срезает чёрные киношные поля до кадрирования; поддерживается внешний русский дубляж `.ac3`/`.mka` со сдвигом. |
-| **Экшен-режим без речи** | Находит яркие моменты по движению в кадре и пикам громкости — Whisper можно не запускать. |
-| **YouTube Heatmap + ИИ** | Усиливает выбор моментов по графику пересмотров (`Most Replayed`). Опционально подключаются **OpenRouter**, **Polza.ai**, **DeepSeek**, **Gemini** и локальные **Ollama / LM Studio** (свои теги и настроения). |
-| **Короткие петли `WebM` / `GIF`** | Нарезка от 3 с, быстрый экспорт любого клипа в бесшовный цикл `WebM` (без звука) или `GIF` в 1 клик. |
-| **Караоке-субтитры** | Подсветка слов, 24+ шрифтов и свои `.ttf`/`.otf`, защита длинных слов от вылета за край, правка слов и экспорт `ASS` / `SRT`. |
-| **Реклама и промо-футажи** | Баннеры, видео и GIF с хромакеем (`green`/`black`), наложением поверх/снизу и вставкой с паузой клипа на таймлайне. |
-| **Автопостинг в TikTok** | Очередь клипов в **TikTok Studio** через ваш собственный Chrome: вход один раз, хештеги серии (`#s1se2_1`), отложка до 10 дней, календарь слотов, пауза на капчу и повторы сбоев. |
-| **Пакетная работа и уведомления** | Профили в 1 клик, свои пресеты, очередь до 20 ссылок, мультизагрузка файлов, клавиатурный отсмотр (`←/→`, `Пробел`, `E`, `Del`), звуковой сигнал и уведомления в **Telegram** по завершении. |
-| **Прямой эфир и GPU** | Нарезка Twitch/YouTube стримов на лету, CUDA-декодирование и NVENC, живые датчики CPU/GPU/ENC, светлая и тёмная темы. |
+| **Highlight / Recap Mode (16:9)** | Compresses a 2-hour movie, stream, or podcast into a 5–15 min chronological highlight with smooth `xfade`/`acrossfade` transitions, sidechain music auto-ducking, `±1s` scene trimming, transcript search, YouTube chapters, and CMX 3600 `.edl` export for DaVinci Resolve / Premiere Pro. |
+| **Custom AI Context** | Describe the genre, humor, or tone of your video (with quick presets & saved history) so DeepSeek / Gemini / local LLMs pick better scenes and generate matching titles, descriptions, and tags. |
+| **AI Titles & Descriptions** | 1-click generation of 4 title variants, video description, and hashtags based on the selected scenes and your custom context. |
+| **Streams & Reactions (ROI)** | Auto-detect or manually draw bounding boxes for your webcam and game/movie window — keeps the speaker framed at the top or bottom without cropping the action. |
+| **Movies & Auto Bar Crop** | `ffmpeg cropdetect` automatically removes black cinema bars before reframing; supports external dubbing audio tracks (`.ac3`/`.mka`) with offset sync. |
+| **Action Mode (No Speech)** | Finds high-energy scenes via frame motion and audio peaks — no Whisper transcription required. |
+| **YouTube Heatmap + AI** | Boosts clip selection using YouTube's `Most Replayed` graph. Optionally connects **OpenRouter**, **Polza.ai**, **DeepSeek**, **Gemini**, or local **Ollama / LM Studio**. |
+| **Short `WebM` / `GIF` Loops** | Clips starting at 3 s with 1-click export to seamless muted `WebM` or `GIF` loops. |
+| **Karaoke Subtitles** | Word-by-word highlighting, 24+ built-in fonts plus custom `.ttf`/`.otf`, long-word overflow protection, inline word editing, and `ASS` / `SRT` export. |
+| **Ads & Promo Overlays** | Banners, video overlays, and chromakey GIFs (`green`/`black`) overlaid or inserted into the timeline with pause. |
+| **TikTok Auto-Posting** | Publish queue via **TikTok Studio** in your own Chrome/Edge: log in once, automatic series tags (`#s1se2_1`), scheduling up to 10 days ahead, slot calendar, CAPTCHA pause, and retries. |
+| **Batch Queue & Notifications** | 1-click profiles, custom presets, queue up to 20 URLs, multi-file upload, batch rerender, keyboard review (`←/→`, `Space`, `E`, `Del`), completion chime, **Telegram** notifications, and **RU / EN** UI switcher. |
+| **Livestream & GPU** | Clip Twitch/YouTube streams live on the fly, CUDA decoding & NVENC encoding, live CPU/GPU/ENC monitors, light & dark themes. |
 
 <p align="center">
-  <img src="docs/screenshots/vertcut-home.png" alt="Главный экран FrameShot" width="49%">
-  <img src="docs/screenshots/vertcut-results.png" alt="Готовые клипы FrameShot" width="49%">
+  <img src="docs/screenshots/vertcut-home.png" alt="FrameShot Home Screen" width="49%">
+  <img src="docs/screenshots/vertcut-results.png" alt="FrameShot Results" width="49%">
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/vertcut-editor.png" alt="Редактор клипа FrameShot" width="76%">
+  <img src="docs/screenshots/vertcut-editor.png" alt="FrameShot Clip Editor" width="76%">
 </p>
 
-## Быстрый старт
+## Quick Start
 
-### Вариант 1: готовая сборка для Windows
-Скачайте последний ZIP-архив из [GitHub Releases](https://github.com/sulinetz/frameshot/releases/latest), распакуйте и запустите `FrameShot.exe`.
+### Option 1: Standalone Windows Build
+Download the latest ZIP archive from [GitHub Releases](https://github.com/sulinetz/frameshot/releases/latest), extract it, and run `FrameShot.exe`.
 
-### Вариант 2: из исходников (1 клик на Windows)
-Нужен **Python 3.11–3.13 x64** и ~2 ГБ на диске:
+### Option 2: From Source (1-Click on Windows)
+Requires **Python 3.11–3.13 x64** and ~2 GB of disk space:
 
 ```bat
 run_windows.bat
 ```
 
-Скрипт сам создаст `.venv-win`, установит зависимости и откроет окно приложения.
+The script automatically creates `.venv-win`, installs dependencies, and opens the desktop app.
 
-### Вариант 3: вручную (Windows / macOS / Linux)
+### Option 3: Manual (Windows / macOS / Linux)
 
 ```powershell
 python -m venv .venv
@@ -93,99 +107,87 @@ python -m venv .venv
 .\.venv\Scripts\python.exe desktop\main.py
 ```
 
-Только веб-сервер (`http://127.0.0.1:8765`):
+Web server only (`http://127.0.0.1:8765`):
 
 ```powershell
 .\.venv-win\Scripts\python.exe -m vertcut --port 8765
 ```
 
-## Автопостинг в TikTok
+## TikTok Auto-Posting
 
-FrameShot умеет не только резать, но и **заливать готовые клипы в TikTok** — через ваш собственный браузер и TikTok Studio, без API-ключей и без передачи пароля. Это полноценная очередь публикаций: вход один раз, хештеги серии, отложка до 10 дней и автоматические повторы.
+FrameShot can not only clip videos, but also **upload ready clips to TikTok** using your own browser and TikTok Studio — no API keys and no password sharing.
 
-| Что | Как работает |
+| Feature | How it works |
 |---|---|
-| **Вход один раз** | Кнопка «Войти в Chrome» открывает системный Chrome или Edge с отдельным локальным профилем. Вы логинитесь в TikTok — сессия остаётся только на вашем диске (`%APPDATA%\FrameShot\tiktok_profile`). Вместо входа можно вставить cookies JSON. |
-| **Очередь клипов** | В проекте отметьте клипы → «В очередь TikTok» (или «Все клипы в TikTok»). Укажите серию и номер части — теги `#s1se2`, `#s1se2_1` или `#ч1` подставятся сами. |
-| **Расписание до 10 дней** | Режим Schedule: слоты по умолчанию `14:00` и `19:00`, разброс ±12 минут, шаг 5 минут. TikTok Studio принимает отложку примерно на 10 дней вперёд — более дальние задачи ждут в статусе «Ждёт окна» и встают в очередь автоматически. |
-| **Подписи и хештеги** | Шаблон описания с переменными `{title}`, `{hook}`, `{series}`, `{part}`, `{tag}`, `{tags}`, постоянные хештеги и лимит до 20 тегов. Длина подписи — до 4000 символов. |
-| **Заливка пачкой** | «Запустить заливку» открывает Chrome и загружает до 20 клипов за прогон, пауза между роликами 45 с. Окно можно свернуть — при капче или слёте сессии оно развернётся само. |
-| **Статусы и повторы** | `В очереди`, `Заливается`, `Залито`, `Ждёт окна`, `Нужен вход`, `Нужна проверка`, `Ошибка`, `Таймаут`. Сбойные задачи повторяются кнопкой «Повторить», очередь можно пересчитать под новые слоты. |
+| **Sign in once** | Click "Log in via Chrome" to open system Chrome or Edge with a separate local profile. Your session stays strictly on your disk (`%APPDATA%\FrameShot\tiktok_profile`), or you can paste cookies JSON. |
+| **Clip queue** | Select clips (or a finished Highlight) → "Queue to TikTok". Specify series & starting part number — tags like `#s1se2`, `#s1se2_1`, or `#ч1` are added automatically. |
+| **Up to 10 days ahead** | Schedule mode: default slots `14:00` and `19:00`, ±12 min jitter, 5 min step. Clips beyond TikTok's 10-day window wait in `Waiting window` and enqueue automatically. |
+| **Captions & hashtags** | Template variables `{title}`, `{hook}`, `{series}`, `{part}`, `{tag}`, `{tags}`, fixed hashtags, up to 20 tags, max 4000 chars. |
+| **Batch upload** | "Start Upload" opens Chrome and uploads up to 20 clips per run (45 s cooldown). Minimizable; auto-restores if TikTok asks for CAPTCHA or re-login. |
 
-### Как включить
+> **Note:** This uses browser automation rather than an official TikTok API. FrameShot never stores your password — only the local browser profile and cookies.
 
-1. **Установите FrameShot.** В готовой сборке Playwright уже внутри. Если запускаете из исходников — доустановите его: `pip install playwright` (браузеры скачивать не нужно, используется ваш Chrome или Edge).
-2. Откройте **«Автопостинг TikTok»** в сайдбаре → **«Войти в Chrome»** → войдите в свой аккаунт TikTok. Сессия сохранится локально.
-3. Настройте **слоты времени**, разброс, режим (`Отложенная публикация` или `Опубликовать сразу`), шаблон описания и постоянные хештеги → **«Сохранить настройки»**.
-4. В проекте отметьте готовые клипы → **«В очередь TikTok»** → задайте серию, номер части и режим.
-5. Откройте **«Календарь слотов»**, проверьте даты и при необходимости поправьте подпись или время у каждой задачи.
-6. Нажмите **«Запустить заливку»** и следите за статусами. Если TikTok попросит капчу или вход — окно развернётся, войдите и нажмите «Повторить».
+## Audio & External Dubbing
 
-> **Важно:** это автоматизация вашего браузера, а не официальный API TikTok. Пароль FrameShot не хранит — только профиль браузера и cookies. Соблюдайте правила TikTok и не запускайте десятки аккаунтов из одного профиля.
+Supports "foreign original video + separate dubbed audio track" (`.ac3`, `.mka`, `.mkv`, `.mp3`, `.flac`, `.aac`, etc.):
 
-## Звук и внешний дубляж
+1. Load the video and attach the dubbing file in the wizard or on the home screen.
+2. Pick the desired audio stream inside the container and adjust the offset in seconds if needed.
+3. FrameShot replaces the clip audio, transcribes subtitles directly from the dubbed track, and keeps sync across jump-cuts and speed changes.
 
-Поддерживается сценарий «оригинал на другом языке + русская дорожка отдельным файлом» (`.ac3`, `.mka`, `.mkv`, `.mp3`, `.flac`, `.aac` и др.):
+## AI & Speechless Detection
 
-1. Загрузите видео и подключите файл дубляжа в мастере или на главном экране.
-2. При необходимости выберите нужную дорожку внутри контейнера и подправьте сдвиг в секундах.
-3. FrameShot заменит звук в клипах, снимет субтитры именно с русской озвучки и сохранит синхронизацию при склейках пауз и ускорении.
+- **Default (offline, free):** speech, pause, volume, and emotion analysis + `YouTube Heatmap`.
+- **Action / No Speech (`select="action"`):** detects dynamic scenes via frame motion and audio peaks without running Whisper.
+- **LLMs (optional):** in `Settings → AI`, add your own key for **OpenRouter**, **Polza.ai**, **DeepSeek**, or **Gemini**, or connect local **Ollama / LM Studio** with zero API keys (keys stay strictly on your disk). Falls back to local heuristics on any error.
 
-## Нейросети и поиск без речи
+## CPU & GPU Acceleration
 
-- **По умолчанию (офлайн, бесплатно):** анализ речи, пауз, громкости и эмоций + `YouTube Heatmap`.
-- **Экшен / без речи (`select="action"`):** отбирает динамичные сцены по движению в кадре и аудиопикам без запуска Whisper.
-- **Нейросети (опционально):** в `Настройки → Нейросеть` можно указать свой ключ **OpenRouter**, **Polza.ai**, **DeepSeek** или **Gemini**, либо подключить локальную **Ollama / LM Studio** без ключа (ключи лежат только локально на вашем диске). При любой ошибке срабатывает откат на локальный отбор.
-
-## Процессор и видеокарта
-
-При наличии видеокарты NVIDIA используйте CUDA для распознавания речи (Whisper `float16`) и NVENC для рендера:
+With an NVIDIA GPU, enable CUDA for speech recognition (Whisper `float16`) and NVENC for fast rendering:
 
 ```powershell
 .\.venv-win\Scripts\python.exe tools\enable_cuda.py
 ```
 
-Если GPU или драйвера нет, рендер автоматически откатывается на `libx264` (`cpu`/`int8`).
+Without a GPU or driver, rendering automatically falls back to `libx264` (`cpu`/`int8`).
 
-## Настройки и переменные
+## Settings & Environment Variables
 
-| Переменная | По умолчанию | Назначение |
+| Variable | Default | Purpose |
 |---|---|---|
-| `FRAMESHOT_DATA` | `%APPDATA%\FrameShot` | база данных, настройки и модели |
-| `FRAMESHOT_PROJECTS` | `<данные>/projects` | папка тяжёлых проектов (можно вынести на другой диск) |
-| `FRAMESHOT_TEMP` | рядом с проектами | временные файлы ffmpeg и загрузок |
-| `FRAMESHOT_MAX_UPLOAD_GB` | `0` (без лимита) | ограничение размера загружаемого файла |
+| `FRAMESHOT_DATA` | `%APPDATA%\FrameShot` | database, settings, and models |
+| `FRAMESHOT_PROJECTS` | `<data>/projects` | heavy project files (can be moved to another drive) |
+| `FRAMESHOT_TEMP` | next to projects | temporary ffmpeg and download files |
+| `FRAMESHOT_MAX_UPLOAD_GB` | `0` (unlimited) | max upload file size limit |
 | `FRAMESHOT_DEVICE` | `auto` | `auto` / `cuda` / `cpu` |
-| `FRAMESHOT_PORT` | `8765` | порт локального сервера |
+| `FRAMESHOT_PORT` | `8765` | local server port |
 
-Старые имена `VERTCUT_*` продолжают работать как запасной вариант: если переменная `FRAMESHOT_*` не задана, приложение прочитает `VERTCUT_*` и один раз предупредит в логе.
+Legacy `VERTCUT_*` variable names remain supported for backward compatibility: if `FRAMESHOT_*` is unset, the app falls back to `VERTCUT_*` and logs a one-time warning.
 
-## Тесты и структура
+## Tests & Structure
 
 ```text
-vertcut/    FastAPI, анализ, Whisper, кадрирование, субтитры, рендер FFmpeg
-web/        веб-интерфейс (мастер, живой редактор, отсмотр, темы)
-desktop/    настольное окно pywebview и упаковка
-assets/     шрифты, иконки FrameShot, YuNet
-tests/      автотесты pytest
-docs/       лендинг на GitHub Pages и документация
+vertcut/    FastAPI, analysis, Whisper, reframing, subtitles, FFmpeg render
+web/        Web UI (wizard, live editor, review, RU/EN i18n, themes)
+desktop/    pywebview desktop shell & packaging
+assets/     fonts, FrameShot icons, YuNet face detector
+tests/      pytest / unittest test suite
+docs/       GitHub Pages landing & documentation
 ```
 
-Запуск автотестов:
+Run tests:
 
 ```powershell
 .\.venv-win\Scripts\python.exe -m pytest tests -q
 ```
 
-Результат: **515 passed, 4 skipped** (включая реальные прогоны FFmpeg и проверки API).
+## Support the Project
 
-## Поддержать проект (Donate)
-
-Если FrameShot экономит вам время — можно поддержать разработку:
-- **Boosty (карты РФ и зарубежные):** [boosty.to/frameshot](https://boosty.to/frameshot/donate)
+If FrameShot saves you time, you can support development:
+- **Boosty (cards worldwide & RU):** [boosty.to/frameshot](https://boosty.to/frameshot/donate)
 - **USDT (TRC-20 / Tron):** `TWLVMzu3WeXdoNQXwMpwZrRwSgKgct5aje`
-- **DonationAlerts:** [Отправить чаевые](https://www.donationalerts.com/gateway/trampoline/dalinkuserpage/474120/url?signature=0e6e2041169c2f895b18cb6fbaf6ff92eadb70971b2bd5bfd89da051e6575420)
+- **DonationAlerts:** [Send a tip](https://www.donationalerts.com/gateway/trampoline/dalinkuserpage/474120/url?signature=0e6e2041169c2f895b18cb6fbaf6ff92eadb70971b2bd5bfd89da051e6575420)
 
-## Лицензия и авторство
+## License & Author
 
-**FrameShot** разработан [@sulinetz](https://t.me/sulinetz). Исходники и лицензионные условия описаны в [`LICENSE`](LICENSE) и [`NOTICE.md`](NOTICE.md); сторонние библиотеки — в [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+**FrameShot** is created by [@sulinetz](https://t.me/sulinetz). Source code and licensing terms are detailed in [`LICENSE`](LICENSE) and [`NOTICE.md`](NOTICE.md); third-party libraries are listed in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
