@@ -7,12 +7,13 @@
 <p align="center">
   <b>Одно длинное видео → десятки вертикальных клипов, 10-минутный хайлайт-пересказ и автопостинг в TikTok.</b><br>
   Бесплатная локальная альтернатива OpusClip и Vizard: без облака, подписок, водяных знаков и лимитов.<br>
-  <sub>Free & open-source local OpusClip / Vizard alternative — Shorts, 16:9 movie/stream highlights, Whisper + DeepSeek, TikTok autoposting.</sub>
+  <sub>Free local OpusClip / Vizard alternative — Shorts, 16:9 movie/stream highlights, Whisper + DeepSeek, TikTok autoposting.</sub>
 </p>
 
 <p align="center">
   <a href="https://sulinetz.github.io/frameshot/"><img src="https://img.shields.io/badge/Сайт-frameshot-2563eb?style=flat-square" alt="Сайт"></a>
   <a href="https://github.com/sulinetz/frameshot/releases/latest"><img src="https://img.shields.io/github/v/release/sulinetz/frameshot?style=flat-square&color=0ea5e9&label=Release" alt="Release"></a>
+  <a href="https://boosty.to/frameshot/donate"><img src="https://img.shields.io/badge/Boosty-Donate-f15f2c?style=flat-square" alt="Boosty Donate"></a>
   <a href="https://t.me/sulinetz"><img src="https://img.shields.io/badge/Telegram-@sulinetz-26A5E4?style=flat-square&logo=telegram&logoColor=white" alt="Telegram @sulinetz"></a>
   <img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python">
   <img src="https://img.shields.io/badge/CUDA%20%7C%20NVENC-GPU-10b981?style=flat-square" alt="CUDA">
