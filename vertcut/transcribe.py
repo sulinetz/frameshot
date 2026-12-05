@@ -353,6 +353,11 @@ def _setup_cuda_dlls() -> None:
         import site
 
         roots.extend(site.getsitepackages())
+        user_site = site.getusersitepackages()
+        if isinstance(user_site, str):
+            roots.append(user_site)
+        elif user_site:
+            roots.extend(user_site)
     except Exception:
         pass
     try:
@@ -418,12 +423,23 @@ def _cuda_available() -> bool:
             else:
                 reason = "видеокарта NVIDIA не найдена"
         else:
-            types = ctranslate2.get_supported_compute_types("cuda")
-            if "float16" in types:
-                ok = True
+            dll_missing = False
+            if sys.platform.startswith("win"):
+                try:
+                    import ctypes
+                    ctypes.WinDLL("cublas64_12.dll")
+                except OSError:
+                    dll_missing = True
+            if dll_missing:
+                reason = ("видеокарта NVIDIA найдена, но cublas64_12.dll не найдена. "
+                          "Запустите: python tools/enable_cuda.py")
             else:
-                ok = bool(types)
-                reason = f"нет float16, доступно: {sorted(types)}"
+                types = ctranslate2.get_supported_compute_types("cuda")
+                if "float16" in types:
+                    ok = True
+                else:
+                    ok = bool(types)
+                    reason = f"нет float16, доступно: {sorted(types)}"
     except Exception as exc:  # noqa: BLE001 — отсутствие CUDA это норма
         reason = str(exc)[:200]
     _CUDA_STATE["cuda"] = ok
@@ -630,6 +646,9 @@ def _consume(model, path: Path, language: Optional[str], use_vad: bool,
         try:
             segments, tinfo = _decode_batched(model, path, language, use_vad, config, prompt)
         except Exception as exc:  # noqa: BLE001 — пачечный режим не должен ломать распознавание
+            msg = str(exc).lower()
+            if "cublas" in msg or "cudnn" in msg or "cannot be loaded" in msg:
+                raise
             print(f"[whisper] пачечный режим не сработал: {str(exc)[:160]}", file=sys.stderr, flush=True)
             segments, tinfo = _decode(model, path, language, use_vad, config, prompt=prompt)
     else:

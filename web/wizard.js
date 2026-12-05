@@ -5,6 +5,7 @@
   const MODE_CLASSIC = "classic";
   const wizard = {
     pid: null,
+    batch: false,
     step: 1,
     detail: null,
     timer: null,
@@ -81,6 +82,7 @@
   function closeWizard() {
     clearTimeout(wizard.timer);
     wizard.pid = null;
+    wizard.batch = false;
     wizard.detail = null;
     wizard.ready = false;
     $("#modal").classList.add("hidden");
@@ -94,8 +96,40 @@
     ).join("")}</div>`;
   }
 
+  function openBatchWizard() {
+    wizard.pid = null;
+    wizard.batch = true;
+    wizard.ready = true;
+    wizard.step = 1;
+    wizard.frameT = -1;
+    wizard.frameUrl = "";
+    wizard.lastBox = null;
+    wizard.picked = null;
+    wizard.opts = defaults();
+    $("#modal").innerHTML = `
+      <div class="modal-backdrop" data-wz-close></div>
+      <div class="modal-panel wz-panel">
+        <div class="modal-head">
+          <h3>Настройка пакета (${window.VCBatch ? window.VCBatch.getQueue().length : 0} файлов)</h3>
+          <button class="icon-btn" data-wz-close aria-label="Закрыть" title="Закрыть">${ICONS.close}</button>
+        </div>
+        <div id="wzSteps">${stepper()}</div>
+        <div id="wzBody" class="wz-body"></div>
+        <div class="modal-foot">
+          <button class="btn-ghost" id="wzBack" disabled>Назад</button>
+          <button class="btn-primary" id="wzNext">Далее</button>
+        </div>
+      </div>`;
+    $("#modal").classList.remove("hidden");
+    $$("[data-wz-close]").forEach((b) => b.addEventListener("click", closeWizard));
+    $("#wzBack").addEventListener("click", () => { if (wizard.step > 1) { wizard.step -= 1; render(); } });
+    $("#wzNext").addEventListener("click", next);
+    render();
+  }
+
   function openWizard(pid) {
     wizard.pid = pid;
+    wizard.batch = false;
     wizard.step = 1;
     wizard.frameT = -1;
     wizard.frameUrl = "";
@@ -167,15 +201,21 @@
     if (steps) steps.innerHTML = stepper();
     const body = $("#wzBody");
     if (!body) return;
-    const project = wizard.detail && wizard.detail.project;
+    const batchQ = wizard.batch && window.VCBatch ? window.VCBatch.getQueue() : [];
+    const project = wizard.batch ? { id: "batch", status: "review", meta: {} } : (wizard.detail && wizard.detail.project);
     const back = $("#wzBack");
     const next = $("#wzNext");
     if (back) back.disabled = wizard.step <= 1;
     if (next) {
-      next.disabled = wizard.step === 1 && !(project && project.status === "review");
-      next.textContent = wizard.step === 4
-        ? (wizard.opts.task_mode === "highlight" ? "Собрать хайлайт" : "Сделать нарезки")
-        : "Далее";
+      if (wizard.batch) {
+        next.disabled = (wizard.step === 1 && !batchQ.length) || (window.VCBatch && window.VCBatch.isRunning());
+        next.textContent = wizard.step === 4 ? `Запустить пакет (${batchQ.length})` : "Далее";
+      } else {
+        next.disabled = wizard.step === 1 && !(project && project.status === "review");
+        next.textContent = wizard.step === 4
+          ? (wizard.opts.task_mode === "highlight" ? "Собрать хайлайт" : "Сделать нарезки")
+          : "Далее";
+      }
     }
     if (!project) { body.innerHTML = `<span class="spinner"></span>`; return; }
     if (wizard.step === 1) { body.innerHTML = stepSource(project); bindSource(project); }
@@ -204,7 +244,56 @@
     return "";
   }
 
+  function stepBatchSource() {
+    const q = window.VCBatch ? window.VCBatch.getQueue() : [];
+    const subMode = wizard.opts.subtitles === false
+      ? "off"
+      : (wizard.opts.subtitle_source || "auto");
+    const hasNative = Boolean(window.pywebview && window.pywebview.api && window.pywebview.api.select_batch_files);
+    return `
+      <div class="wz-step-pane">
+        <div class="wz-block"><b>Что делаем</b>
+          <div class="seg" id="wzTaskMode">
+            <button type="button" data-task="clips" class="${wizard.opts.task_mode !== "highlight" ? "active" : ""}">Нарезать на клипы</button>
+            <button type="button" data-task="highlight" class="${wizard.opts.task_mode === "highlight" ? "active" : ""}">Собрать 1 хайлайт (пересказ)</button>
+          </div>
+        </div>
+        <div class="wz-block">
+          <div class="batch-head">
+            <b>Пакет: ${q.length} файлов</b>
+            <div class="batch-head-actions">
+              ${hasNative ? `<button type="button" class="mini-btn" id="wzBatchPickNative">+ С диска (автопоиск)</button>` : ""}
+              <button type="button" class="mini-btn" id="wzBatchAddVideos">+ Добавить видео</button>
+              <button type="button" class="mini-btn" id="wzBatchAddSubs">Приложить субтитры</button>
+              <button type="button" class="mini-btn" id="wzBatchAddAudio">Приложить озвучку</button>
+            </div>
+          </div>
+          <div class="batch-sub-mode" id="wzBatchSubMode">
+            <span>Субтитры для всего пакета:</span>
+            <button type="button" class="mini-btn ${subMode === "auto" ? "active" : ""}" data-wz-bsub="auto">Авто (внешние → вшитые → Whisper)</button>
+            <button type="button" class="mini-btn ${subMode === "whisper" ? "active" : ""}" data-wz-bsub="whisper">Распознавать (Whisper)</button>
+            <button type="button" class="mini-btn ${subMode === "embedded" ? "active" : ""}" data-wz-bsub="embedded">Только вшитые</button>
+            <button type="button" class="mini-btn ${subMode === "off" ? "active" : ""}" data-wz-bsub="off">Без субтитров</button>
+          </div>
+          <div class="batch-list">
+            ${q.length ? q.map((item) => `
+              <div class="batch-item">
+                <span class="batch-name" title="${esc(item.name)}">${esc(item.name)}</span>
+                <span class="batch-sub-badge ${item.subName ? "has-file" : ""}" title="${esc(item.subName || "")}">${esc(window.VCBatch.renderSubBadge(item, wizard.opts))}</span>
+                <button type="button" class="mini-btn" data-wz-pick-sub="${esc(item.id)}" title="Выбрать субтитры">…</button>
+                ${item.subName ? `<button type="button" class="mini-btn" data-wz-drop-sub="${esc(item.id)}" title="Убрать субтитры">×</button>` : ""}
+                <span class="batch-sub-badge ${item.audioName ? "has-audio" : ""}" title="${esc(item.audioName || "")}">${esc(window.VCBatch.renderAudioBadge(item))}</span>
+                <button type="button" class="mini-btn" data-wz-pick-audio="${esc(item.id)}" title="Выбрать озвучку">♪</button>
+                ${item.audioName ? `<button type="button" class="mini-btn" data-wz-drop-audio="${esc(item.id)}" title="Убрать озвучку">×</button>` : ""}
+                <button type="button" class="mini-btn danger" data-wz-del-item="${esc(item.id)}" title="Удалить из пакета">Удалить</button>
+              </div>`).join("") : `<div class="opt-hint">В пакете нет видео. Добавьте файлы выше.</div>`}
+          </div>
+        </div>
+      </div>`;
+  }
+
   function stepSource(project) {
+    if (wizard.batch) return stepBatchSource();
     if (["queued", "preparing", "running"].includes(project.status)) return progress(project);
     const meta = project.meta || {};
     const audio = project.audio_tracks || meta.audio_tracks || [];
@@ -296,6 +385,92 @@
     if (native && window.pywebview && window.pywebview.api && window.pywebview.api.pick_source) {
       native.classList.remove("hidden");
     }
+    if (wizard.batch) {
+      const nat = $("#wzBatchPickNative");
+      if (nat) nat.addEventListener("click", async () => {
+        if (await window.VCBatch.pickNative()) render();
+      });
+      const addV = $("#wzBatchAddVideos");
+      if (addV) addV.addEventListener("click", () => {
+        const inp = document.createElement("input");
+        inp.type = "file";
+        inp.multiple = true;
+        inp.accept = "video/*,.mkv,.avi,.flv,.wmv,.ts,.m2ts,.m4v,.ass,.srt,.ssa,.vtt,.mka,.ac3,.aac,.mp3,.flac,.ogg,.m4a,.wav";
+        inp.onchange = async () => {
+          const r = await window.VCBatch.addFiles([...(inp.files || [])]);
+          const parts = [];
+          if (r.matchedSubs) parts.push(`субтитров: ${r.matchedSubs}`);
+          if (r.matchedAudio) parts.push(`озвучки: ${r.matchedAudio}`);
+          if (parts.length) toast(`Привязано ${parts.join(", ")}`);
+          render();
+        };
+        inp.click();
+      });
+      const addS = $("#wzBatchAddSubs");
+      if (addS) addS.addEventListener("click", () => {
+        const inp = document.createElement("input");
+        inp.type = "file";
+        inp.multiple = true;
+        inp.accept = ".ass,.srt,.ssa,.vtt";
+        inp.onchange = async () => {
+          const r = await window.VCBatch.matchMedia([...(inp.files || [])], []);
+          toast(r.subs ? `Привязано субтитров: ${r.subs}` : "Подходящих субтитров не найдено");
+          render();
+        };
+        inp.click();
+      });
+      const addA = $("#wzBatchAddAudio");
+      if (addA) addA.addEventListener("click", () => {
+        const inp = document.createElement("input");
+        inp.type = "file";
+        inp.multiple = true;
+        inp.accept = ".mka,.ac3,.aac,.mp3,.flac,.ogg,.m4a,.wav";
+        inp.onchange = async () => {
+          const r = await window.VCBatch.matchMedia([], [...(inp.files || [])]);
+          toast(r.audio ? `Привязано озвучек: ${r.audio}` : "Подходящих аудиодорожек не найдено");
+          render();
+        };
+        inp.click();
+      });
+      $$("[data-wz-bsub]", audio).forEach((b) => b.addEventListener("click", () => {
+        const v = b.dataset.wzBsub;
+        if (v === "off") { wizard.opts.subtitles = false; wizard.opts.subtitle_source = "auto"; }
+        else { wizard.opts.subtitles = true; wizard.opts.subtitle_source = v; }
+        render();
+      }));
+      $$("[data-wz-pick-sub]", audio).forEach((b) => b.addEventListener("click", () => {
+        const inp = document.createElement("input");
+        inp.type = "file";
+        inp.accept = ".ass,.srt,.ssa,.vtt";
+        inp.onchange = () => {
+          const f = inp.files && inp.files[0];
+          if (f) { window.VCBatch.setItemSub(b.dataset.wzPickSub, f); render(); }
+        };
+        inp.click();
+      }));
+      $$("[data-wz-drop-sub]", audio).forEach((b) => b.addEventListener("click", () => {
+        window.VCBatch.setItemSub(b.dataset.wzDropSub, null);
+        render();
+      }));
+      $$("[data-wz-pick-audio]", audio).forEach((b) => b.addEventListener("click", () => {
+        const inp = document.createElement("input");
+        inp.type = "file";
+        inp.accept = ".mka,.ac3,.aac,.mp3,.flac,.ogg,.m4a,.wav";
+        inp.onchange = () => {
+          const f = inp.files && inp.files[0];
+          if (f) { window.VCBatch.setItemAudio(b.dataset.wzPickAudio, f); render(); }
+        };
+        inp.click();
+      }));
+      $$("[data-wz-drop-audio]", audio).forEach((b) => b.addEventListener("click", () => {
+        window.VCBatch.setItemAudio(b.dataset.wzDropAudio, null);
+        render();
+      }));
+      $$("[data-wz-del-item]", audio).forEach((b) => b.addEventListener("click", () => {
+        window.VCBatch.removeItem(b.dataset.wzDelItem);
+        render();
+      }));
+    }
   }
 
   async function pickNative() {
@@ -364,7 +539,7 @@
       <div class="wz-frame-layout">
         <div class="wz-preview" id="wzPreview">
           <div class="wz-blur-bg" id="wzBlurBg"></div>
-          <img id="wzFrame" alt="кадр из видео" draggable="false">
+          <img id="wzFrame" alt="кадр из видео" draggable="false"><div class="wz-frame-empty hidden" id="wzFrameEmpty">Предпросмотр недоступен для этого кодека</div>
           <div class="wz-zones" id="wzZones"></div>
           <div class="wz-adhd-bottom" id="wzAdhdBottom"></div>
           <div class="wz-caption" id="wzCap">ПРИМЕР СУБТИТРОВ</div>
@@ -578,12 +753,97 @@
     if (blur) blur.style.transform = tf;
   }
 
+  function setBatchFrameFallback(show, message) {
+    const empty = $("#wzFrameEmpty");
+    const img = $("#wzFrame");
+    if (empty) {
+      if (message) empty.textContent = message;
+      empty.classList.toggle("hidden", !show);
+    }
+    if (img) img.classList.toggle("hidden", Boolean(show));
+  }
+
+  function loadBatchBrowserFrame(file, img, blur) {
+    setBatchFrameFallback(true, "Загружаю кадр…");
+    const url = URL.createObjectURL(file);
+    const v = document.createElement("video");
+    v.muted = true;
+    v.playsInline = true;
+    v.preload = "metadata";
+    const cleanup = () => { try { URL.revokeObjectURL(url); } catch (_) {} };
+    v.onerror = () => {
+      cleanup();
+      setBatchFrameFallback(true, "Предпросмотр недоступен для этого кодека");
+      applyPreviewLayout(null);
+    };
+    v.onloadedmetadata = () => {
+      const dur = Number(v.duration) || 0;
+      if (!dur || !Number.isFinite(dur)) { v.onerror(); return; }
+      const targetT = wizard.frameT >= 0 ? Math.min(dur - 0.1, wizard.frameT) : (0.1 + Math.random() * 0.8) * dur;
+      wizard.frameT = Math.max(0, targetT);
+      v.currentTime = wizard.frameT;
+    };
+    v.onseeked = () => {
+      try {
+        const vw = v.videoWidth || 1280;
+        const vh = v.videoHeight || 720;
+        const scale = Math.min(1, 720 / vw);
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(2, Math.round(vw * scale));
+        canvas.height = Math.max(2, Math.round(vh * scale));
+        canvas.getContext("2d").drawImage(v, 0, 0, canvas.width, canvas.height);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+        wizard.frameUrl = dataUrl;
+        wizard.lastBox = null;
+        setBatchFrameFallback(false);
+        if (blur) blur.style.backgroundImage = `url("${dataUrl}")`;
+        img.onload = () => { applyPreviewLayout(null); updateCaption(); };
+        img.src = dataUrl;
+      } catch (_) {
+        setBatchFrameFallback(true, "Предпросмотр недоступен для этого кодека");
+      } finally {
+        cleanup();
+      }
+    };
+    v.src = url;
+  }
+
   function loadFrame() {
     const img = $("#wzFrame");
-    if (!img || !wizard.pid) return;
+    if (!img) return;
     const meta = ASPECT_META[wizard.opts.aspect] || ASPECT_META["9:16"];
     const preview = $("#wzPreview");
     if (preview) preview.style.aspectRatio = `${meta.w} / ${meta.h}`;
+    if (wizard.batch) {
+      const q = window.VCBatch ? window.VCBatch.getQueue() : [];
+      const first = q[0];
+      if (!first) { setBatchFrameFallback(true, "Добавьте видео в пакет"); return; }
+      const blur = $("#wzBlurBg");
+      if (first.path) {
+        setBatchFrameFallback(true, "Загружаю кадр…");
+        api("/api/preview/local-frame", {
+          method: "POST",
+          body: JSON.stringify({ path: first.path, t: wizard.frameT, width: 720, aspect: wizard.opts.aspect })
+        }).then((info) => {
+          wizard.frameT = info.time;
+          wizard.lastBox = info.box || null;
+          wizard.frameUrl = info.image;
+          setBatchFrameFallback(false);
+          if (blur) blur.style.backgroundImage = `url("${info.image}")`;
+          img.onload = () => { applyPreviewLayout(wizard.lastBox); updateCaption(); };
+          img.src = info.image;
+        }).catch(() => {
+          setBatchFrameFallback(true, "Предпросмотр недоступен для этого кодека");
+          applyPreviewLayout(null);
+        });
+      } else if (first.file) {
+        loadBatchBrowserFrame(first.file, img, blur);
+      } else {
+        setBatchFrameFallback(true, "Предпросмотр недоступен для этого кодека");
+      }
+      return;
+    }
+    if (!wizard.pid) return;
     const t = wizard.frameT < 0 ? "" : `&t=${wizard.frameT}`;
     api(`/api/projects/${wizard.pid}/frame-info?aspect=${encodeURIComponent(wizard.opts.aspect)}${t}`)
       .then((info) => {
@@ -1059,6 +1319,27 @@
 
   async function next() {
     if (wizard.step < 4) { wizard.step += 1; render(); return; }
+    if (wizard.batch && window.VCBatch) {
+      if (window.VCBatch.isRunning()) return;
+      const btn = $("#wzNext");
+      btn.disabled = true;
+      try {
+        saveContextHistory(wizard.opts.llm_context);
+        const ok = await window.VCBatch.run(wizard.opts, (idx, total) => {
+          btn.innerHTML = `<span class="spinner"></span> Загрузка ${idx}/${total}…`;
+        });
+        if (ok) closeWizard();
+        else {
+          btn.disabled = false;
+          btn.textContent = `Запустить пакет (${window.VCBatch.getQueue().length})`;
+        }
+      } catch (err) {
+        toast(err.message || "Не удалось запустить пакет", "err");
+        btn.disabled = false;
+        btn.textContent = `Запустить пакет (${window.VCBatch.getQueue().length})`;
+      }
+      return;
+    }
     if (!(await whisperStartWarning(wizard.opts))) return;
     const btn = $("#wzNext");
     btn.disabled = true;
@@ -1657,5 +1938,6 @@
   });
 
   window.openWizard = openWizard;
+  window.openBatchWizard = openBatchWizard;
   window.openSettings = openSettings;
 })();

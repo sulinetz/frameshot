@@ -175,6 +175,34 @@ class BatchProjectIn(BaseModel):
     prepare_only: bool = False
 
 
+class BatchMatchSubtitlesIn(BaseModel):
+    videos: List[str] = []
+    subtitles: List[str] = []
+
+
+class BatchMatchMediaIn(BaseModel):
+    videos: List[str] = []
+    subtitles: List[str] = []
+    audio: List[str] = []
+
+
+class BatchDiscoverSidecarsIn(BaseModel):
+    videos: List[str] = []
+
+
+class AttachLocalIn(BaseModel):
+    video_path: str
+    subs_path: str = ""
+    dub_path: str = ""
+
+
+class LocalFramePreviewIn(BaseModel):
+    path: str
+    t: float = -1.0
+    width: int = 720
+    aspect: str = "9:16"
+
+
 class PresetIn(BaseModel):
     name: str
     options: Dict[str, Any] = {}
@@ -628,6 +656,125 @@ def create_project(body: ProjectIn) -> Dict[str, Any]:
     else:
         jobs.submit_project(project["id"])
     return project
+
+
+@app.post("/api/batch/match-subtitles")
+def batch_match_subtitles(body: BatchMatchSubtitlesIn) -> Dict[str, Any]:
+    """Автоподбор внешних субтитров к списку видеофайлов пакета."""
+    from . import utils
+
+    matches = utils.match_batch_subtitles(body.videos, body.subtitles)
+    return {"ok": True, "matches": matches}
+
+
+@app.post("/api/batch/match-media")
+def batch_match_media(body: BatchMatchMediaIn) -> Dict[str, Any]:
+    """Автоподбор внешних субтитров и аудиодорожек к списку видео пакета."""
+    from . import utils
+
+    subs = utils.match_batch_media(body.videos, body.subtitles, utils.SUBTITLE_SUFFIXES)
+    audio = utils.match_batch_media(body.videos, body.audio, utils.AUDIO_SUFFIXES)
+    return {"ok": True, "subtitles": subs, "audio": audio}
+
+
+@app.post("/api/batch/discover-sidecars")
+def batch_discover_sidecars(body: BatchDiscoverSidecarsIn) -> Dict[str, Any]:
+    """Ищет подходящие субтитры и внешнюю озвучку рядом с локальными видео."""
+    from . import utils
+
+    items = utils.discover_batch_sidecars(body.videos)
+    return {"ok": True, "items": items}
+
+
+@app.post("/api/projects/{pid}/attach-local")
+def attach_local_source(pid: str, body: AttachLocalIn) -> Dict[str, Any]:
+    """Привязывает локальные видео/субтитры/озвучку к черновику без multipart-загрузки."""
+    project = db.get_project(pid)
+    if not project:
+        raise HTTPException(404, "Проект не найден")
+    video = Path(body.video_path)
+    if not video.is_file():
+        raise HTTPException(404, "Видеофайл не найден")
+    workdir = PROJECTS_DIR / pid
+    workdir.mkdir(parents=True, exist_ok=True)
+    target = workdir / f"source{video.suffix.lower() or '.mp4'}"
+
+    def _place(src: Path, dst: Path) -> bool:
+        try:
+            dst.unlink(missing_ok=True)
+            try:
+                os.link(src, dst)
+            except OSError:
+                shutil.copy2(src, dst)
+            return True
+        except OSError:
+            return False
+
+    if not _place(video, target):
+        raise HTTPException(500, "Не удалось подключить видеофайл")
+
+    attached_subs = False
+    if body.subs_path:
+        sp = Path(body.subs_path)
+        if sp.is_file() and sp.suffix.lower() in SUBTITLE_SUFFIXES:
+            attached_subs = _place(sp, workdir / f"subtitles{sp.suffix.lower()}")
+
+    attached_dub = False
+    if body.dub_path:
+        dp = Path(body.dub_path)
+        if dp.is_file() and dp.suffix.lower() in set(pipeline.DUB_SUFFIXES):
+            attached_dub = _place(dp, workdir / f"dub{dp.suffix.lower()}")
+
+    db.update_project(pid, source=str(target), title=project.get("title") or video.name,
+                      status="review", stage="Готов к запуску", error=None, progress=100)
+    return {"ok": True, "source": str(target), "subtitles": attached_subs, "dub": attached_dub}
+
+
+@app.post("/api/preview/local-frame")
+def preview_local_frame(body: LocalFramePreviewIn) -> Dict[str, Any]:
+    """Быстрое извлечение JPEG-кадра и рамки кропа для локального файла (в т.ч. 10-bit HEVC)."""
+    import base64
+    import random
+    import tempfile
+
+    from . import reframe, render, utils
+
+    source = Path(body.path)
+    if not source.is_file():
+        raise HTTPException(404, "Файл не найден")
+    duration = float(utils.media_duration(source) or 0.0)
+    if duration <= 0:
+        raise HTTPException(400, "Файл не является корректным видео")
+    t = float(body.t)
+    if t < 0:
+        t = random.uniform(0.05, 0.95) * duration
+    t = max(0.0, min(max(0.0, duration - 0.2), t))
+    width = max(240, min(1280, int(body.width)))
+    aspect = body.aspect if body.aspect in render.ASPECTS else "9:16"
+
+    with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tmp:
+        tmp_path = Path(tmp.name)
+    try:
+        proc = utils.run([
+            ffmpeg(), "-y", "-v", "error",
+            "-ss", f"{t:.3f}", "-i", str(source),
+            "-frames:v", "1", "-vf", f"scale={width}:-2",
+            "-q:v", "3", str(tmp_path),
+        ])
+        if proc.returncode != 0 or not tmp_path.exists() or tmp_path.stat().st_size < 500:
+            raise HTTPException(400, "Не удалось извлечь кадр из видео")
+        b64 = base64.b64encode(tmp_path.read_bytes()).decode("ascii")
+    finally:
+        tmp_path.unlink(missing_ok=True)
+
+    box = reframe.frame_box(source, t, aspect)
+    return {
+        "ok": True,
+        "time": round(t, 2),
+        "duration": round(duration, 2),
+        "box": box,
+        "image": f"data:image/jpeg;base64,{b64}",
+    }
 
 
 @app.post("/api/projects/batch")

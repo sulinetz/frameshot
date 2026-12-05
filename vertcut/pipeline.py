@@ -216,7 +216,7 @@ def normalize_options(raw: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         opts["min_score"] = round(max(0.0, min(1.0, float(opts.get("min_score") or 0.0))), 2)
     except (TypeError, ValueError):
         opts["min_score"] = 0.0
-    if opts.get("subtitle_source") not in ("auto", "whisper"):
+    if opts.get("subtitle_source") not in ("auto", "whisper", "embedded"):
         opts["subtitle_source"] = "auto"
     try:
         opts["subtitle_track"] = max(-1, min(64, int(opts.get("subtitle_track", -1))))
@@ -876,7 +876,7 @@ def process_project(pid: str) -> None:
 
     try:
         info = utils.probe(source)
-        duration = info["duration"]
+        duration = float((info or {}).get("duration") or project.get("duration") or 0.0)
 
         select = opts.get("select") or "smart"
         transcript: Optional[Dict[str, Any]] = None
@@ -903,6 +903,10 @@ def process_project(pid: str) -> None:
                 "segments": len(transcript.get("segments") or []),
                 "asr_model": "", "asr_profile": "", "asr_warning": "",
             })
+        elif need_text and opts.get("subtitle_source", "auto") == "embedded":
+            no_speech = True
+            _update(pid, language=None)
+            db.merge_meta(pid, {"engine": "embedded-missing", "no_speech": True})
         elif need_text:
             cached = None
             if dub is None:
@@ -977,7 +981,7 @@ def process_project(pid: str) -> None:
 
         save_transcript(workdir, transcript)
 
-        heatmap = (db.get_project(pid) or {}).get("meta", {}).get("heatmap") or []
+        heatmap = ((db.get_project(pid) or {}).get("meta") or {}).get("heatmap") or []
         wav_path = workdir / "audio16k.wav"
         wav = wav_path if wav_path.exists() else None
         energy_offset = 0.0
@@ -1006,9 +1010,13 @@ def process_project(pid: str) -> None:
             _check_cancel(pid)
             clips = []
             for i, cand in enumerate(found):
+                c_start = float(cand.get("start") or 0.0)
+                c_end = max(c_start + 0.2, float(cand.get("end") or c_start))
+                c_score = float(cand.get("score") or 0.0)
+                c_title = str(cand.get("title") or f"Сцена {i + 1}")
                 clip = db.add_clip(
-                    pid, i, cand["start"], cand["end"], cand["score"], cand["title"],
-                    cand.get("hook") or cand["title"], cand.get("caption") or "", cand.get("words") or [],
+                    pid, i, c_start, c_end, c_score, c_title,
+                    cand.get("hook") or c_title, cand.get("caption") or "", cand.get("words") or [],
                     {"included": True, "mood": cand.get("mood") or "",
                      "why": cand.get("why") or "", "picker": cand.get("source") or "",
                      "subtitles": bool(opts.get("subtitles", False))},
@@ -1070,7 +1078,7 @@ def process_project(pid: str) -> None:
             if picker != "local":
                 progress(0.55, "Нейросеть выбирает моменты")
                 found = semantic.find_segments(
-                    transcript["segments"], source, duration, opts=opts,
+                    (transcript or {}).get("segments") or [], source, duration, opts=opts,
                     workdir=workdir, wav=wav, energy_offset=energy_offset,
                 )
                 if found:
@@ -1078,7 +1086,7 @@ def process_project(pid: str) -> None:
             if not found:
                 progress(0.55, "Поиск вирусных моментов")
                 found = analyze.find_segments(
-                    transcript["segments"], source, duration,
+                    (transcript or {}).get("segments") or [], source, duration,
                     count=opts["count"] or 0,
                     min_dur=opts["min_dur"], max_dur=opts["max_dur"],
                     target_dur=opts["target_dur"],
@@ -1173,9 +1181,10 @@ def process_project(pid: str) -> None:
         _update(pid, status="error", error=str(exc)[:600], stage="Ошибка")
 
 
-def _make_highlight_subs_fn(opts: Dict[str, Any], info: Dict[str, Any]):
+def _make_highlight_subs_fn(opts: Dict[str, Any], info: Optional[Dict[str, Any]]):
     if not opts.get("subtitles"):
         return None
+    info = info or {}
     play_w = int(info.get("width") or 1920)
     play_h = int(info.get("height") or 1080)
     if play_w % 2:
@@ -1187,8 +1196,10 @@ def _make_highlight_subs_fn(opts: Dict[str, Any], info: Dict[str, Any]):
         words = scene.get("words") or []
         if not words:
             return None
+        s_start = float(scene.get("start") or 0.0)
+        s_end = max(s_start + 0.2, float(scene.get("end") or s_start))
         text = subtitles.build_ass(
-            words, float(scene["start"]), float(scene["end"]),
+            words, s_start, s_end,
             hook="",
             accent=opts.get("accent", "yellow"),
             uppercase=bool(opts.get("uppercase", False)),
@@ -1268,7 +1279,9 @@ def highlight_chapters(pid: str) -> Dict[str, Any]:
     pos = 0.0
     lines: List[str] = []
     for idx, c in enumerate(selected):
-        dur = max(0.2, float(c["end"]) - float(c["start"]))
+        c_start = float(c.get("start") or 0.0)
+        c_end = float(c.get("end") or c_start)
+        dur = max(0.2, c_end - c_start)
         total = max(0, int(round(pos)))
         ts = f"{total // 3600}:{total % 3600 // 60:02d}:{total % 60:02d}" if total >= 3600 else f"{total // 60:02d}:{total % 60:02d}"
         title = str(c.get("title") or f"Сцена {idx + 1}").strip()
@@ -1301,8 +1314,8 @@ def highlight_edl(pid: str) -> str:
     lines = [f"TITLE: {title}", "FCM: NON-DROP FRAME", ""]
     rec_pos = 0.0
     for idx, c in enumerate(selected, start=1):
-        src_in = max(0.0, float(c["start"]))
-        src_out = max(src_in + 0.2, float(c["end"]))
+        src_in = max(0.0, float(c.get("start") or 0.0))
+        src_out = max(src_in + 0.2, float(c.get("end") or src_in))
         dur = src_out - src_in
         rec_in = rec_pos
         rec_out = rec_in + dur

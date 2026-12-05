@@ -10,6 +10,35 @@ from .utils import ass_time
 
 PLAY_W, PLAY_H = 1080, 1920
 
+_ASS_OVERRIDE_RE = re.compile(r"\{([^}]*)\}")
+_ASS_DRAW_TAG_RE = re.compile(r"\\p(\d+)(?![A-Za-z])")
+
+
+def clean_ass_text(raw: str) -> str:
+    """Очищает поле Text из ASS Dialogue от тегов и векторных рисунков (\\p1..).
+
+    Вырезает любые фрагменты от тега \\p[1-9] (в т.ч. внутри составного блока
+    вроде {\\pos(10,20)\\p2}) до {\\p0} или до конца строки, затем снимает
+    остальные теги {...} и спецсимволы \\N, \\n, \\h.
+    """
+    if not raw:
+        return ""
+    parts: List[str] = []
+    pos = 0
+    drawing = False
+    for m in _ASS_OVERRIDE_RE.finditer(raw):
+        if not drawing and m.start() > pos:
+            parts.append(raw[pos:m.start()])
+        tags = _ASS_DRAW_TAG_RE.findall(m.group(1))
+        if tags:
+            drawing = int(tags[-1]) > 0
+        pos = m.end()
+    if not drawing and pos < len(raw):
+        parts.append(raw[pos:])
+    text = "".join(parts)
+    text = text.replace("\\N", " ").replace("\\n", " ").replace("\\h", " ")
+    return re.sub(r"\s+", " ", text).strip()
+
 ACCENT_PALETTE = {
     "yellow": ("#FFE24A", "&H4AE2FF&"),
     "gold": ("#FFC53D", "&H3DC5FF&"),

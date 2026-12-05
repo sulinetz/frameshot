@@ -257,6 +257,34 @@ class DesktopApi:
         return {"ok": True, "video": str(video), "name": video.name,
                 "group": utils.group_sibling_files(video.parent, video)}
 
+    def select_batch_files(self) -> Dict[str, Any]:
+        """Нативный выбор нескольких видео/субтитров/озвучки с реальными путями на диске."""
+        try:
+            import webview
+
+            windows = getattr(webview, "windows", None) or []
+            if not windows:
+                return {"ok": False, "error": "Окно ещё не готово"}
+            chosen = windows[0].create_file_dialog(
+                webview.OPEN_DIALOG,
+                allow_multiple=True,
+                file_types=(
+                    "Медиа и субтитры (*.mp4;*.mkv;*.webm;*.mov;*.m4v;*.avi;*.ts;*.ass;*.srt;*.ssa;*.vtt;*.mka;*.ac3;*.aac;*.mp3;*.flac;*.ogg;*.m4a;*.wav)",
+                    "Все файлы (*.*)",
+                ),
+            )
+        except Exception as exc:  # noqa: BLE001
+            return {"ok": False, "error": str(exc)[:300]}
+        if not chosen:
+            return {"ok": False, "cancelled": True}
+        paths = [chosen] if isinstance(chosen, str) else list(chosen)
+        out: List[Dict[str, Any]] = []
+        for raw in paths:
+            p = Path(str(raw))
+            if p.is_file():
+                out.append({"path": str(p), "name": p.name, "size": p.stat().st_size})
+        return {"ok": True, "files": out}
+
     def attach_source(self, pid: str, video_path: str, subs_path: str = "",
                       dub_path: str = "", music_path: str = "") -> Dict[str, Any]:
         """Копирует выбранный файл и спутники в проект и запускает подготовку."""

@@ -619,10 +619,12 @@ def parse_srt(path: Path) -> List[Dict[str, Any]]:
 
 
 def parse_ass(path: Path) -> List[Dict[str, Any]]:
+    from .subtitles import clean_ass_text
+
     raw = _read_text_any(path)
     cues: List[tuple] = []
     for line in raw.splitlines():
-        if not line.lower().startswith("dialogue:"):
+        if not line.lstrip().lower().startswith("dialogue:"):
             continue
         parts = line.split(",", 9)
         if len(parts) < 10:
@@ -633,11 +635,28 @@ def parse_ass(path: Path) -> List[Dict[str, Any]]:
             continue
         start = int(m1.group(1)) * 3600 + int(m1.group(2)) * 60 + int(m1.group(3)) + int(m1.group(4)) / 100
         end = int(m2.group(1)) * 3600 + int(m2.group(2)) * 60 + int(m2.group(3)) + int(m2.group(4)) / 100
-        text = re.sub(r"\{[^}]*\}", "", parts[9]).replace("\\N", " ").replace("\\n", " ")
-        text = text.replace("\\h", " ")
+        if end <= start:
+            continue
+        text = clean_ass_text(parts[9])
+        if not text:
+            continue
         cues.append((start, end, text))
-    cues.sort(key=lambda c: c[0])
-    return _segments_from_cues(cues)
+    cues.sort(key=lambda c: (c[0], c[1]))
+
+    # Схлопываем дубли слоёв и покадровый тайпсеттинг (в т.ч. чередующиеся слои).
+    merged: List[List[Any]] = []
+    last_by_text: Dict[str, List[Any]] = {}
+    for start, end, text in cues:
+        prev = last_by_text.get(text)
+        if prev is not None and start <= prev[1] + 0.05:
+            if end > prev[1]:
+                prev[1] = end
+            continue
+        entry = [start, end, text]
+        merged.append(entry)
+        last_by_text[text] = entry
+
+    return _segments_from_cues([(s, e, t) for s, e, t in merged], merge=False)
 
 
 def parse_subtitles(path: Path) -> List[Dict[str, Any]]:
@@ -656,3 +675,134 @@ def parse_subtitles(path: Path) -> List[Dict[str, Any]]:
     if "webvtt" in head:
         return parse_vtt(path)
     return parse_srt(path)
+
+
+_TECH_TOKENS_RE = re.compile(
+    r"(?i)(?:\b(?:480|720|1080|1440|2160)p?\b"
+    r"|\b(?:x|h)\.?26[45]\b"
+    r"|\b(?:hevc|avc|av1|aac|ac3|eac3|flac|dts|opus|mp3|10bit|8bit|bdrip|webrip|web-dl|hdtv|bluray)\b"
+    r"|\b[1-9]\.\d\b"
+    r"|\bseason\s*\d+\b)"
+)
+_EP_SE_RE = re.compile(r"(?i)(?:^|[\s._\-\[\(])s(\d{1,2})\s*e(\d{1,3})(?=$|[\s._\-\]\)])")
+_EP_E_RE = re.compile(r"(?i)(?:^|[\s._\-\[\(])e(\d{1,3})(?=$|[\s._\-\]\)])")
+_EP_DASH_RE = re.compile(r"(?:^|[\s._\-\[\(])-\s*(\d{1,3})(?=$|[\s._\-\]\)])")
+_EP_BARE_RE = re.compile(r"(?:^|[\s._\-\[\(])(\d{1,3})(?=$|[\s._\-\]\)])")
+
+
+def _episode_keys(filename: str) -> List[str]:
+    """Извлекает нормализованные ключи серии ('s2e1', 'e1') без тех. токенов."""
+    stem = Path(filename).stem
+    m = _EP_SE_RE.search(stem)
+    if m:
+        s, ep = int(m.group(1)), int(m.group(2))
+        return [f"s{s}e{ep}", f"e{ep}"]
+    cleaned = _TECH_TOKENS_RE.sub(" ", stem)
+    m = _EP_E_RE.search(cleaned)
+    if m:
+        return [f"e{int(m.group(1))}"]
+    m = _EP_DASH_RE.search(cleaned)
+    if m:
+        return [f"e{int(m.group(1))}"]
+    nums = _EP_BARE_RE.findall(cleaned)
+    if nums:
+        return [f"e{int(nums[-1])}"]
+    return []
+
+
+SUBTITLE_SUFFIXES = {".ass", ".srt", ".ssa", ".vtt"}
+AUDIO_SUFFIXES = {".mka", ".ac3", ".aac", ".mp3", ".flac", ".ogg", ".m4a", ".wav"}
+
+
+def match_batch_media(videos: List[str], candidates: List[str],
+                      allowed_exts: Optional[set[str]] = None) -> Dict[str, Optional[str]]:
+    """Сопоставляет внешние файлы (субтитры или озвучку) к видео пакета 1-к-1."""
+    exts = allowed_exts or SUBTITLE_SUFFIXES
+    cand_list = [c for c in candidates if Path(c).suffix.lower() in exts]
+    used: set[int] = set()
+    matches: Dict[str, Optional[str]] = {v: None for v in videos}
+
+    # 1. Точное совпадение stem (без расширения)
+    by_stem: Dict[str, List[int]] = {}
+    for idx, c in enumerate(cand_list):
+        by_stem.setdefault(Path(c).stem.casefold().strip(), []).append(idx)
+
+    for v in videos:
+        v_stem = Path(v).stem.casefold().strip()
+        for idx in by_stem.get(v_stem, []):
+            if idx not in used:
+                used.add(idx)
+                matches[v] = cand_list[idx]
+                break
+
+    # 2. Сопоставление по номеру серии (сначала SxEy, затем Ey)
+    cand_keys = [(idx, _episode_keys(cand_list[idx])) for idx in range(len(cand_list))]
+    for v in videos:
+        if matches[v] is not None:
+            continue
+        v_keys = _episode_keys(v)
+        if not v_keys:
+            continue
+        for vk in v_keys:
+            hit = None
+            for idx, cks in cand_keys:
+                if idx not in used and vk in cks:
+                    hit = idx
+                    break
+            if hit is not None:
+                used.add(hit)
+                matches[v] = cand_list[hit]
+                break
+
+    return matches
+
+
+def match_batch_subtitles(videos: List[str], subtitles: List[str]) -> Dict[str, Optional[str]]:
+    """Сопоставляет внешние субтитры к видеофайлам пакета (1-к-1: stem -> номер серии)."""
+    return match_batch_media(videos, subtitles, SUBTITLE_SUFFIXES)
+
+
+def discover_batch_sidecars(video_paths: List[str]) -> List[Dict[str, Optional[str]]]:
+    """Ищет субтитры и внешнюю озвучку рядом с видео (папка видео + подпапки на 1 уровень)."""
+    valid_videos = [Path(vp) for vp in video_paths if vp]
+    if not valid_videos:
+        return []
+
+    seen_dirs: set[Path] = set()
+    sub_candidates: List[str] = []
+    audio_candidates: List[str] = []
+
+    def _scan_dir(d: Path) -> None:
+        try:
+            entries = sorted(d.iterdir(), key=lambda p: p.name.casefold())
+        except OSError:
+            return
+        for entry in entries:
+            if not entry.is_file():
+                continue
+            suf = entry.suffix.lower()
+            if suf in SUBTITLE_SUFFIXES:
+                sub_candidates.append(str(entry))
+            elif suf in AUDIO_SUFFIXES:
+                audio_candidates.append(str(entry))
+
+    for vp in valid_videos:
+        parent = vp.parent
+        if not parent.is_dir() or parent in seen_dirs:
+            continue
+        seen_dirs.add(parent)
+        _scan_dir(parent)
+        try:
+            subdirs = sorted((d for d in parent.iterdir() if d.is_dir()), key=lambda p: p.name.casefold())
+        except OSError:
+            subdirs = []
+        for sub in subdirs:
+            _scan_dir(sub)
+
+    video_strs = [str(vp) for vp in valid_videos]
+    sub_map = match_batch_media(video_strs, sub_candidates, SUBTITLE_SUFFIXES)
+    audio_map = match_batch_media(video_strs, audio_candidates, AUDIO_SUFFIXES)
+    return [
+        {"video": vs, "subtitle": sub_map.get(vs), "audio": audio_map.get(vs)}
+        for vs in video_strs
+    ]

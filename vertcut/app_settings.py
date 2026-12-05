@@ -25,7 +25,7 @@ DEFAULT_MODELS = {
     "deepseek": "deepseek-chat",
     "gemini": "gemini-flash-latest",
     "openrouter": "deepseek/deepseek-chat",
-    "polza": "deepseek/deepseek-chat",
+    "polza": "deepseek/deepseek-v4.1-flash-1017",
     # У локального сервера имя модели зависит от того, что скачано,
     # поэтому пустое значение означает «провайдер ещё не настроен».
     "local_llm": "",

@@ -729,6 +729,7 @@ function heroHTML() {
     <div class="upload-row">
       <span>или</span>
       <button class="link-btn" id="uploadBtn">загрузите видеофайлом</button>
+      ${(window.pywebview && window.pywebview.api && window.pywebview.api.select_batch_files) ? `<span>·</span><button class="link-btn" id="nativeBatchBtn">пакет с диска</button>` : ""}
       <span>·</span>
       <button class="link-btn" id="batchUrlsBtn">пакет ссылок</button>
       <span>· mp4, mov, webm</span>
@@ -738,6 +739,42 @@ function heroHTML() {
       <span id="pendingSubs" class="pending-file hidden"></span>
     </div>
     <div id="heroWhisper" class="source-note hidden"></div>
+    ${(!wizard && state.batchQueue.length) ? `
+      <div class="batch-panel" id="classicBatchPanel">
+        <div class="batch-head">
+          <b>Пакет: ${state.batchQueue.length} файлов</b>
+          <div class="batch-head-actions">
+            ${(window.pywebview && window.pywebview.api && window.pywebview.api.select_batch_files) ? `<button type="button" class="mini-btn" id="clBatchPickNative">+ С диска (автопоиск)</button>` : ""}
+            <button type="button" class="mini-btn" id="clBatchAddVideos">+ Видео</button>
+            <button type="button" class="mini-btn" id="clBatchAddSubs">Приложить субтитры</button>
+            <button type="button" class="mini-btn" id="clBatchAddAudio">Приложить озвучку</button>
+            <button type="button" class="mini-btn danger" id="clBatchClear">Очистить</button>
+          </div>
+        </div>
+        <div class="batch-sub-mode" id="clBatchSubMode">
+          <span>Субтитры для пакета:</span>
+          <button type="button" class="mini-btn ${state.opts.subtitles !== false && (state.opts.subtitleSource || "auto") === "auto" ? "active" : ""}" data-cl-sub="auto">Авто</button>
+          <button type="button" class="mini-btn ${state.opts.subtitles !== false && state.opts.subtitleSource === "whisper" ? "active" : ""}" data-cl-sub="whisper">Whisper</button>
+          <button type="button" class="mini-btn ${state.opts.subtitles !== false && state.opts.subtitleSource === "embedded" ? "active" : ""}" data-cl-sub="embedded">Только вшитые</button>
+          <button type="button" class="mini-btn ${state.opts.subtitles === false ? "active" : ""}" data-cl-sub="off">Без субтитров</button>
+        </div>
+        <div class="batch-list">
+          ${state.batchQueue.map((item) => `
+            <div class="batch-item" data-batch-id="${esc(item.id)}">
+              <span class="batch-name" title="${esc(item.name)}">${esc(item.name)}</span>
+              <span class="batch-sub-badge ${item.subName ? "has-file" : ""}" title="${esc(item.subName || "")}">${esc(window.VCBatch.renderSubBadge(item, { subtitles: state.opts.subtitles, subtitle_source: state.opts.subtitleSource || "auto" }))}</span>
+              <button type="button" class="mini-btn" data-cl-pick-sub="${esc(item.id)}" title="Выбрать субтитры">…</button>
+              ${item.subName ? `<button type="button" class="mini-btn" data-cl-drop-sub="${esc(item.id)}" title="Убрать субтитры">×</button>` : ""}
+              <span class="batch-sub-badge ${item.audioName ? "has-audio" : ""}" title="${esc(item.audioName || "")}">${esc(window.VCBatch.renderAudioBadge(item))}</span>
+              <button type="button" class="mini-btn" data-cl-pick-audio="${esc(item.id)}" title="Выбрать озвучку">♪</button>
+              ${item.audioName ? `<button type="button" class="mini-btn" data-cl-drop-audio="${esc(item.id)}" title="Убрать озвучку">×</button>` : ""}
+              <button type="button" class="mini-btn danger" data-cl-del-item="${esc(item.id)}" title="Удалить из пакета">Удалить</button>
+            </div>`).join("")}
+        </div>
+        <div class="batch-foot">
+          <button type="button" class="btn-primary" id="clBatchStartBtn" ${state.batchRunning ? "disabled" : ""}>Запустить пакет (${state.batchQueue.length})</button>
+        </div>
+      </div>` : ""}
     <div class="hero-note">Twitch: VOD или клип. Прямой эфир — на вкладке «Прямой эфир» слева. YouTube и Twitch в России замедлены: без VPN скачивание может обрываться или не начинаться.</div>
     ${wizard ? `<div class="wz-start">
       <label class="mini-field"><span>Доступ к источнику</span>
@@ -1356,6 +1393,15 @@ function bindHero() {
   });
   const uploadBtn = $("#uploadBtn");
   if (uploadBtn) uploadBtn.addEventListener("click", () => $("#fileInput").click());
+  const nativeBatchBtn = $("#nativeBatchBtn");
+  if (nativeBatchBtn) nativeBatchBtn.addEventListener("click", async () => {
+    if (await pickNativeBatchFiles() && window.VCBatch.getQueue().length) {
+      const useWiz = (typeof window.openBatchWizard === "function")
+        && (localStorage.getItem("vertcut.interface") || "wizard") !== "classic";
+      if (useWiz) window.openBatchWizard();
+      else renderMain(true);
+    }
+  });
   const subsBtn = $("#subsBtn");
   if (subsBtn) subsBtn.addEventListener("click", () => {
     state.subsToTemplate = false;
@@ -1366,6 +1412,93 @@ function bindHero() {
     state.pendingSubs = null;
     subsChip.classList.add("hidden");
   });
+  const clPanel = $("#classicBatchPanel");
+  if (clPanel) {
+    const nat = $("#clBatchPickNative");
+    if (nat) nat.addEventListener("click", async () => { if (await pickNativeBatchFiles()) renderMain(true); });
+    const addV = $("#clBatchAddVideos");
+    if (addV) addV.addEventListener("click", () => $("#fileInput").click());
+    const addS = $("#clBatchAddSubs");
+    if (addS) addS.addEventListener("click", () => {
+      const inp = document.createElement("input");
+      inp.type = "file";
+      inp.multiple = true;
+      inp.accept = ".ass,.srt,.ssa,.vtt";
+      inp.onchange = async () => {
+        const r = await matchMediaToQueue([...(inp.files || [])], []);
+        toast(r.subs ? `Привязано субтитров: ${r.subs}` : "Подходящих субтитров не найдено");
+        renderMain(true);
+      };
+      inp.click();
+    });
+    const addA = $("#clBatchAddAudio");
+    if (addA) addA.addEventListener("click", () => {
+      const inp = document.createElement("input");
+      inp.type = "file";
+      inp.multiple = true;
+      inp.accept = ".mka,.ac3,.aac,.mp3,.flac,.ogg,.m4a,.wav";
+      inp.onchange = async () => {
+        const r = await matchMediaToQueue([], [...(inp.files || [])]);
+        toast(r.audio ? `Привязано озвучек: ${r.audio}` : "Подходящих аудиодорожек не найдено");
+        renderMain(true);
+      };
+      inp.click();
+    });
+    const clr = $("#clBatchClear");
+    if (clr) clr.addEventListener("click", () => { state.batchQueue = []; renderMain(true); });
+    $$("[data-cl-sub]", clPanel).forEach((b) => b.addEventListener("click", () => {
+      const v = b.dataset.clSub;
+      if (v === "off") { state.opts.subtitles = false; state.opts.subtitleSource = "auto"; }
+      else { state.opts.subtitles = true; state.opts.subtitleSource = v; }
+      renderMain(true);
+    }));
+    $$("[data-cl-pick-sub]", clPanel).forEach((b) => b.addEventListener("click", () => {
+      const inp = document.createElement("input");
+      inp.type = "file";
+      inp.accept = ".ass,.srt,.ssa,.vtt";
+      inp.onchange = () => {
+        const f = inp.files && inp.files[0];
+        if (f) { window.VCBatch.setItemSub(b.dataset.clPickSub, f); renderMain(true); }
+      };
+      inp.click();
+    }));
+    $$("[data-cl-drop-sub]", clPanel).forEach((b) => b.addEventListener("click", () => {
+      window.VCBatch.setItemSub(b.dataset.clDropSub, null);
+      renderMain(true);
+    }));
+    $$("[data-cl-pick-audio]", clPanel).forEach((b) => b.addEventListener("click", () => {
+      const inp = document.createElement("input");
+      inp.type = "file";
+      inp.accept = ".mka,.ac3,.aac,.mp3,.flac,.ogg,.m4a,.wav";
+      inp.onchange = () => {
+        const f = inp.files && inp.files[0];
+        if (f) { window.VCBatch.setItemAudio(b.dataset.clPickAudio, f); renderMain(true); }
+      };
+      inp.click();
+    }));
+    $$("[data-cl-drop-audio]", clPanel).forEach((b) => b.addEventListener("click", () => {
+      window.VCBatch.setItemAudio(b.dataset.clDropAudio, null);
+      renderMain(true);
+    }));
+    $$("[data-cl-del-item]", clPanel).forEach((b) => b.addEventListener("click", () => {
+      window.VCBatch.removeItem(b.dataset.clDelItem);
+      renderMain(true);
+    }));
+    const go = $("#clBatchStartBtn");
+    if (go) go.addEventListener("click", async () => {
+      if (state.batchRunning) return;
+      go.disabled = true;
+      const opts = heroOptions();
+      if (state.opts.subtitleSource) opts.subtitle_source = state.opts.subtitleSource;
+      try {
+        await runBatchQueue(opts, (idx, total) => {
+          go.innerHTML = `<span class="spinner"></span> Загрузка ${idx}/${total}…`;
+        });
+      } finally {
+        renderMain(true);
+      }
+    });
+  }
 }
 
 function applyUniqPreset(key) {
@@ -1453,6 +1586,7 @@ function heroOptions() {
     content_rect: state.opts.contentRect || "",
     cookies_browser: state.opts.cookies,
     language: "auto",
+    subtitle_source: state.opts.subtitleSource || "auto",
     audio_track: -1,
     export_order: "chrono"
   };
@@ -5268,9 +5402,36 @@ $("#fileInput").addEventListener("change", (e) => {
   const files = [...(e.target.files || [])];
   e.target.value = "";
   if (!files.length) return;
-  if (files.length === 1) uploadFile(files[0]);
-  else uploadManyFiles(files);
+  handlePickedFiles(files);
 });
+
+(() => {
+  const mainEl = $(".main");
+  if (!mainEl) return;
+  let dragDepth = 0;
+  mainEl.addEventListener("dragenter", (e) => {
+    if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes("Files")) return;
+    e.preventDefault();
+    dragDepth += 1;
+    mainEl.classList.add("is-dragover");
+  });
+  mainEl.addEventListener("dragover", (e) => {
+    if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes("Files")) return;
+    e.preventDefault();
+  });
+  mainEl.addEventListener("dragleave", () => {
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (!dragDepth) mainEl.classList.remove("is-dragover");
+  });
+  mainEl.addEventListener("drop", (e) => {
+    dragDepth = 0;
+    mainEl.classList.remove("is-dragover");
+    const files = [...((e.dataTransfer && e.dataTransfer.files) || [])];
+    if (!files.length) return;
+    e.preventDefault();
+    handlePickedFiles(files);
+  });
+})();
 
 $("#fontInput").addEventListener("change", (e) => {
   const file = e.target.files && e.target.files[0];
@@ -5620,29 +5781,282 @@ async function saveCurrentPreset() {
   } catch (err) { toast(err.message, "err"); }
 }
 
-async function uploadManyFiles(files) {
-  if (!(await whisperStartWarning(heroOptions()))) return;
-  toast(`Загружаю ${files.length} файлов в очередь…`);
-  const opts = heroOptions();
-  let ok = 0;
-  for (const file of files) {
-    try {
-      const proj = await api("/api/projects/draft", {
-        method: "POST",
-        body: JSON.stringify({ title: file.name, options: opts })
-      });
-      const form = new FormData();
-      form.append("file", file);
-      await api(`/api/projects/${proj.id}/upload`, { method: "POST", body: form });
-      await api(`/api/projects/${proj.id}/start`, { method: "POST", body: JSON.stringify({ options: opts }) });
-      ok += 1;
-    } catch (err) {
-      toast(`${file.name}: ${err.message}`, "err");
+const SUBTITLE_EXTS = [".ass", ".srt", ".ssa", ".vtt"];
+const AUDIO_EXTS = [".mka", ".ac3", ".aac", ".mp3", ".flac", ".ogg", ".m4a", ".wav"];
+const fileExtMatch = (f, exts) => {
+  const name = String((f && f.name) || "").toLowerCase();
+  return exts.some((ext) => name.endsWith(ext));
+};
+const isSubtitleFile = (f) => fileExtMatch(f, SUBTITLE_EXTS);
+const isAudioFile = (f) => fileExtMatch(f, AUDIO_EXTS);
+state.batchQueue = state.batchQueue || [];
+state.batchRunning = false;
+let _batchSeq = 1;
+
+async function matchMediaToQueue(subFiles, audioFiles) {
+  if (!state.batchQueue.length || (!subFiles.length && !audioFiles.length)) return { subs: 0, audio: 0 };
+  const videos = state.batchQueue.map((item) => item.name);
+  let res = {};
+  try {
+    res = await api("/api/batch/match-media", {
+      method: "POST",
+      body: JSON.stringify({
+        videos,
+        subtitles: subFiles.map((f) => f.name),
+        audio: audioFiles.map((f) => f.name)
+      })
+    });
+  } catch (_) {
+    res = {};
+  }
+  const subByName = new Map();
+  for (const sf of subFiles) if (!subByName.has(sf.name)) subByName.set(sf.name, sf);
+  const audioByName = new Map();
+  for (const af of audioFiles) if (!audioByName.has(af.name)) audioByName.set(af.name, af);
+
+  let subsBound = 0;
+  let audioBound = 0;
+  const subMap = (res && res.subtitles) || {};
+  const audioMap = (res && res.audio) || {};
+  for (const item of state.batchQueue) {
+    const sName = subMap[item.name];
+    if (sName && subByName.has(sName)) {
+      const sf = subByName.get(sName);
+      item.subFile = sf.file || sf;
+      item.subPath = sf.path || "";
+      item.subName = sf.name;
+      subsBound += 1;
+    }
+    const aName = audioMap[item.name];
+    if (aName && audioByName.has(aName)) {
+      const af = audioByName.get(aName);
+      item.audioFile = af.file || af;
+      item.audioPath = af.path || "";
+      item.audioName = af.name;
+      audioBound += 1;
     }
   }
-  await loadProjects();
-  if (ok) toast(`Запущено проектов: ${ok} из ${files.length}`);
+  return { subs: subsBound, audio: audioBound };
 }
+
+async function discoverSidecarsForQueue() {
+  const withPaths = state.batchQueue.filter((x) => x.path);
+  if (!withPaths.length) return { subs: 0, audio: 0 };
+  let res = {};
+  try {
+    res = await api("/api/batch/discover-sidecars", {
+      method: "POST",
+      body: JSON.stringify({ videos: withPaths.map((x) => x.path) })
+    });
+  } catch (_) {
+    return { subs: 0, audio: 0 };
+  }
+  const byPath = new Map(withPaths.map((x) => [x.path, x]));
+  let subs = 0;
+  let audio = 0;
+  for (const row of (res && res.items) || []) {
+    const item = byPath.get(row.video);
+    if (!item) continue;
+    if (row.subtitle && !item.subFile && !item.subPath) {
+      item.subPath = row.subtitle;
+      item.subName = row.subtitle.split(/[\/]/).pop();
+      subs += 1;
+    }
+    if (row.audio && !item.audioFile && !item.audioPath) {
+      item.audioPath = row.audio;
+      item.audioName = row.audio.split(/[\/]/).pop();
+      audio += 1;
+    }
+  }
+  return { subs, audio };
+}
+
+async function addBatchFiles(files) {
+  const list = [...(files || [])].filter(Boolean);
+  if (!list.length) return { addedVideos: 0, matchedSubs: 0, matchedAudio: 0 };
+  const videos = list.filter((f) => !isSubtitleFile(f) && !isAudioFile(f));
+  const subs = list.filter((f) => isSubtitleFile(f));
+  const audio = list.filter((f) => isAudioFile(f));
+  let addedVideos = 0;
+  const addedItems = [];
+  for (const vf of videos) {
+    const vName = vf.name;
+    const vSize = vf.size || 0;
+    const vPath = vf.path || "";
+    const dup = state.batchQueue.some((x) => (vPath && x.path === vPath) || (x.name === vName && x.size === vSize));
+    if (dup) continue;
+    const item = {
+      id: `b_${_batchSeq++}`,
+      file: vf instanceof File ? vf : null,
+      path: vPath,
+      name: vName,
+      size: vSize,
+      subFile: null,
+      subPath: "",
+      subName: "",
+      audioFile: null,
+      audioPath: "",
+      audioName: ""
+    };
+    state.batchQueue.push(item);
+    addedItems.push(item);
+    addedVideos += 1;
+  }
+  const disc = addedItems.some((x) => x.path) ? await discoverSidecarsForQueue() : { subs: 0, audio: 0 };
+  const matched = (subs.length || audio.length) ? await matchMediaToQueue(subs, audio) : { subs: 0, audio: 0 };
+  return {
+    addedVideos,
+    matchedSubs: disc.subs + matched.subs,
+    matchedAudio: disc.audio + matched.audio
+  };
+}
+
+async function pickNativeBatchFiles() {
+  const apiBridge = window.pywebview && window.pywebview.api;
+  if (!apiBridge || !apiBridge.select_batch_files) return false;
+  try {
+    const res = await apiBridge.select_batch_files();
+    if (!res || !res.ok) {
+      if (res && !res.cancelled) toast(res.error || "Не удалось выбрать файлы", "err");
+      return false;
+    }
+    const r = await addBatchFiles(res.files || []);
+    const parts = [];
+    if (r.matchedSubs) parts.push(`субтитров: ${r.matchedSubs}`);
+    if (r.matchedAudio) parts.push(`озвучки: ${r.matchedAudio}`);
+    if (parts.length) toast(`Автоподбор — ${parts.join(", ")}`);
+    return true;
+  } catch (err) {
+    toast(err.message || "Не удалось выбрать файлы", "err");
+    return false;
+  }
+}
+
+async function handlePickedFiles(files) {
+  const list = [...(files || [])].filter(Boolean);
+  if (!list.length) return;
+  const videos = list.filter((f) => !isSubtitleFile(f) && !isAudioFile(f));
+  const subs = list.filter((f) => isSubtitleFile(f));
+  const audio = list.filter((f) => isAudioFile(f));
+  if (videos.length === 1 && !subs.length && !audio.length && !state.batchQueue.length) {
+    uploadFile(videos[0]);
+    return;
+  }
+  if (!videos.length && !state.batchQueue.length) {
+    toast("Выберите видеофайлы вместе с субтитрами/озвучкой или сначала добавьте видео", "err");
+    return;
+  }
+  const r = await addBatchFiles(list);
+  const parts = [];
+  if (r.matchedSubs) parts.push(`субтитров: ${r.matchedSubs}`);
+  if (r.matchedAudio) parts.push(`озвучки: ${r.matchedAudio}`);
+  if (parts.length) toast(`Привязано ${parts.join(", ")}`);
+  else if (r.addedVideos) toast(`В пакете файлов: ${state.batchQueue.length}`);
+  const useWiz = (typeof window.openBatchWizard === "function")
+    && (localStorage.getItem("vertcut.interface") || "wizard") !== "classic";
+  if (useWiz) window.openBatchWizard();
+  else renderMain(true);
+}
+
+async function runBatchQueue(opts, onProgress) {
+  if (state.batchRunning || !state.batchQueue.length) return 0;
+  if (!(await whisperStartWarning(opts))) return 0;
+  state.batchRunning = true;
+  const items = [...state.batchQueue];
+  let ok = 0;
+  let firstPid = null;
+  try {
+    for (let i = 0; i < items.length; i += 1) {
+      const item = items[i];
+      if (onProgress) onProgress(i + 1, items.length, item.name);
+      const hasAudio = Boolean(item.audioFile || item.audioPath);
+      const itemOpts = hasAudio ? { ...opts, external_audio: true } : { ...opts };
+      try {
+        const proj = await api("/api/projects/draft", {
+          method: "POST",
+          body: JSON.stringify({ title: item.name, options: itemOpts })
+        });
+        if (item.path) {
+          await api(`/api/projects/${proj.id}/attach-local`, {
+            method: "POST",
+            body: JSON.stringify({
+              video_path: item.path,
+              subs_path: (opts.subtitles !== false && opts.subtitle_source !== "whisper") ? (item.subPath || "") : "",
+              dub_path: item.audioPath || ""
+            })
+          });
+        } else if (item.file) {
+          const form = new FormData();
+          form.append("file", item.file);
+          await api(`/api/projects/${proj.id}/upload`, { method: "POST", body: form });
+        }
+        if (item.subFile && opts.subtitles !== false && opts.subtitle_source !== "whisper") {
+          const sf = new FormData();
+          sf.append("file", item.subFile);
+          await api(`/api/projects/${proj.id}/subtitles`, { method: "POST", body: sf });
+        }
+        if (item.audioFile) {
+          const af = new FormData();
+          af.append("file", item.audioFile);
+          await api(`/api/projects/${proj.id}/dub`, { method: "POST", body: af });
+        }
+        await api(`/api/projects/${proj.id}/start`, {
+          method: "POST",
+          body: JSON.stringify({ options: itemOpts })
+        });
+        if (!firstPid) firstPid = proj.id;
+        ok += 1;
+      } catch (err) {
+        toast(`${item.name}: ${err.message}`, "err");
+      }
+    }
+    if (ok > 0) state.batchQueue = [];
+    await loadProjects();
+    if (ok) toast(`Запущено проектов: ${ok} из ${items.length}`);
+    if (firstPid && typeof openProject === "function") openProject(firstPid);
+    return ok;
+  } finally {
+    state.batchRunning = false;
+  }
+}
+
+window.VCBatch = {
+  getQueue: () => state.batchQueue,
+  isRunning: () => state.batchRunning,
+  addFiles: addBatchFiles,
+  matchMedia: matchMediaToQueue,
+  pickNative: pickNativeBatchFiles,
+  setItemSub: (id, file) => {
+    const it = state.batchQueue.find((x) => x.id === id);
+    if (!it) return;
+    it.subFile = file || null;
+    it.subPath = "";
+    it.subName = file ? file.name : "";
+  },
+  setItemAudio: (id, file) => {
+    const it = state.batchQueue.find((x) => x.id === id);
+    if (!it) return;
+    it.audioFile = file || null;
+    it.audioPath = "";
+    it.audioName = file ? file.name : "";
+  },
+  removeItem: (id) => {
+    state.batchQueue = state.batchQueue.filter((x) => x.id !== id);
+  },
+  clear: () => { state.batchQueue = []; },
+  run: runBatchQueue,
+  isSubtitleFile,
+  isAudioFile,
+  renderSubBadge: (item, opts) => {
+    const o = opts || {};
+    if (o.subtitles === false) return "без субтитров";
+    if (o.subtitle_source === "whisper") return "Whisper";
+    if (item && item.subName) return item.subName;
+    if (o.subtitle_source === "embedded") return "вшитые";
+    return "вшитые / Whisper";
+  },
+  renderAudioBadge: (item) => (item && item.audioName ? item.audioName : "оригинал")
+};
 
 function openBatchUrlsModal() {
   $("#modal").innerHTML = `

@@ -1134,7 +1134,11 @@ def find_highlight_scenes(segments: List[Dict[str, Any]], media: Path, duration:
                           wav: Optional[Path] = None,
                           energy_offset: float = 0.0) -> List[Dict[str, Any]]:
     """Отбирает ключевые сцены в хронологическом порядке для длинного хайлайта/пересказа."""
+    segments = segments or []
     opts = opts or {}
+    duration = max(0.0, float(duration or 0.0))
+    if duration <= 0.0:
+        return []
     target_min = max(1.0, float(opts.get("highlight_target_min") or 10))
     target_sec = min(duration, target_min * 60.0)
     focus = str(opts.get("highlight_focus") or "").strip()
@@ -1176,11 +1180,13 @@ def find_highlight_scenes(segments: List[Dict[str, Any]], media: Path, duration:
 
     if use_dynamics:
         for cand in candidates:
+            c_start = float(cand.get("start") or 0.0)
+            c_end = float(cand.get("end") or c_start)
             loud, _silence = analyze._energy_stats(
-                curve, mean_db, cand["start"] + energy_offset, cand["end"] + energy_offset, hop)
-            cand["score"] = round(cand["score"] + loud * 0.12, 4)
+                curve, mean_db, c_start + energy_offset, c_end + energy_offset, hop)
+            cand["score"] = round(float(cand.get("score") or 0.0) + loud * 0.12, 4)
 
-        covered = sum(max(0.0, c["end"] - c["start"]) for c in candidates)
+        covered = sum(max(0.0, float(c.get("end") or 0.0) - float(c.get("start") or 0.0)) for c in candidates)
         if covered < target_sec * 0.72 and duration > 20:
             need_cnt = max(4, int((target_sec - covered) // 16))
             action_cands = analyze.find_action_segments(
