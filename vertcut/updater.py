@@ -27,11 +27,12 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 from ._version import __version__
+from . import app_settings
 from .config import DATA_DIR, get_env
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 
-STATE_FILE = DATA_DIR / "update.json"
+STATE_FILE = DATA_DIR / "update_cache.json"
 DEFAULT_API = get_env(
     "UPDATE_URL",
     "https://api.github.com/repos/sulinetz/frameshot/releases/latest",
@@ -40,20 +41,27 @@ RELEASES_PAGE = get_env(
     "RELEASES_PAGE",
     "https://github.com/sulinetz/frameshot/releases/latest",
 ).strip()
-# Проверяем не чаще, чем раз в 6 часов; форс-запрос — по кнопке.
-TTL_SECONDS = float(get_env("UPDATE_TTL", str(6 * 3600)))
-TIMEOUT_SECONDS = 5.0
+# Проверяем не чаще, чем раз в 12 часов; форс-запрос — по кнопке.
+TTL_SECONDS = float(get_env("UPDATE_TTL", str(12 * 3600)))
+TIMEOUT_SECONDS = 4.0
 
 _CHECKING = threading.Lock()
 
 _VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+.*)?$")
 
 
-def _env_enabled() -> bool:
+def _env_disabled() -> bool:
     if not DEFAULT_API:
-        return False
-    return get_env("UPDATE_CHECK", "1").strip().lower() not in (
-        "0", "false", "no", "off")
+        return True
+    if get_env("NO_UPDATE_CHECK").strip().lower() in ("1", "true", "yes", "on"):
+        return True
+    if get_env("UPDATE_CHECK", "1").strip().lower() in ("0", "false", "no", "off"):
+        return True
+    return False
+
+
+def _env_enabled() -> bool:
+    return not _env_disabled()
 
 
 def parse_version(value: Any) -> tuple:
@@ -94,10 +102,14 @@ def _save(state: Dict[str, Any]) -> None:
 
 
 def enabled() -> bool:
+    if _env_disabled():
+        return False
+    if not bool(app_settings.load().get("check_updates", True)):
+        return False
     state = _load()
     if isinstance(state.get("enabled"), bool):
-        return bool(state["enabled"]) and _env_enabled()
-    return _env_enabled()
+        return bool(state["enabled"])
+    return True
 
 
 def set_enabled(flag: bool) -> Dict[str, Any]:
@@ -197,6 +209,7 @@ def payload() -> Dict[str, Any]:
         and enabled()
     )
     available = release_available or git_available
+    notes = (state.get("git_notes") or "") if git_available else (state.get("notes") or "")
     return {
         "current": __version__,
         "enabled": enabled(),
@@ -208,7 +221,8 @@ def payload() -> Dict[str, Any]:
         "asset_url": "" if git_available else (state.get("asset_url") or ""),
         "asset_name": "" if git_available else (state.get("asset_name") or ""),
         "can_apply": available and _can_apply(state),
-        "notes": (state.get("git_notes") or "") if git_available else (state.get("notes") or ""),
+        "notes": notes,
+        "notes_short": _first_line(notes),
         "checked_at": state.get("checked_at"),
         "error": state.get("error"),
     }
@@ -226,7 +240,9 @@ def _fetch(url: str) -> Optional[Dict[str, Any]]:
 def check(force: bool = False) -> Dict[str, Any]:
     """Проверяет релизы (с учётом кеша) и возвращает свежий payload."""
     state = _load()
-    if not enabled():
+    if _env_disabled():
+        return payload()
+    if not force and not enabled():
         return payload()
     now = time.time()
     checked_at = float(state.get("checked_at") or 0)
@@ -263,7 +279,7 @@ def check(force: bool = False) -> Dict[str, Any]:
         except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, ValueError, OSError) as exc:
             # Офлайн и ошибки сети не должны всплывать в интерфейсе: просто
             # запоминаем время попытки, чтобы не долбить API каждые 20 секунд.
-            state.update({"checked_at": time.time(), "error": str(exc)[:200]})
+            state.update({"checked_at": time.time(), "latest": None, "error": str(exc)[:200]})
         if _is_git_checkout():
             git_info = _check_git_updates()
             if git_info:

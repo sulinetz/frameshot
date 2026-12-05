@@ -5448,9 +5448,9 @@ async function checkHealth() {
   }
 }
 
-async function checkUpdates(force = false) {
+async function checkUpdates() {
   try {
-    const res = await fetch(force ? "/api/update?force=true" : "/api/update");
+    const res = await fetch("/api/update");
     if (!res.ok) return;
     renderUpdate(await res.json());
   } catch (_) { /* офлайн — просто не показываем */ }
@@ -5459,64 +5459,30 @@ async function checkUpdates(force = false) {
 function renderUpdate(data) {
   const card = $("#updateCard");
   if (!card) return;
-  const dismissed = localStorage.getItem("vcUpdateDismissed");
+  const dismissed = localStorage.getItem("frameshot_dismissed_update");
   if (!data || !data.available || !data.latest || dismissed === data.latest) {
     card.hidden = true;
     return;
   }
-  const url = data.url || "";
-  if (!url && !data.can_apply) {
-    card.hidden = true;
-    return;
-  }
+  const url = data.url || "https://github.com/sulinetz/frameshot/releases/latest";
   state._updateInfo = data;
   card.dataset.version = data.latest;
-  card.href = url || "#";
-  if (data.can_apply) {
-    card.removeAttribute("data-external");
-    card.removeAttribute("target");
-  } else {
-    card.setAttribute("data-external", url);
-    card.target = "_blank";
-  }
-  const isGit = data.mode === "git";
-  $("#updateTitle").textContent = isGit
-    ? `Доступно обновление (${data.latest})`
-    : `Доступна версия ${data.latest}`;
-  const note = String(data.notes || "").split("\n").map((l) => l.replace(/^#+\s*/, "").trim()).find(Boolean);
-  $("#updateSub").textContent = data.can_apply
-    ? (note ? `Нажмите для обновления · ${note.slice(0, 48)}` : "Нажмите, чтобы обновить сейчас")
-    : (note ? note.slice(0, 70) : "Скачать с GitHub");
+  card.href = url;
+  card.setAttribute("data-external", url);
+  card.target = "_blank";
+  $("#updateTitle").textContent = `Доступен FrameShot ${data.latest}`;
+  const note = String(data.notes_short || data.notes || "").split("\n").map((l) => l.replace(/^#+\s*/, "").trim()).find(Boolean);
+  $("#updateSub").textContent = note ? `Скачать · ${note.slice(0, 56)}` : "Скачать с GitHub";
   card.hidden = false;
   if (localStorage.getItem("vcUpdateSeen") !== data.latest) {
     localStorage.setItem("vcUpdateSeen", data.latest);
-    toast(isGit ? `Найдены новые коммиты (${data.latest})` : `Вышла новая версия ${data.latest}`);
+    toast(`Доступен FrameShot ${data.latest}`);
   }
 }
 
 function bindUpdateCard() {
   const card = $("#updateCard");
   if (!card) return;
-  card.addEventListener("click", async (e) => {
-    if (e.target.closest("#updateHide")) return;
-    const info = state._updateInfo;
-    if (!info || !info.can_apply) return;
-    e.preventDefault();
-    if (card.dataset.updating === "1") return;
-    card.dataset.updating = "1";
-    $("#updateSub").textContent = "Скачиваю обновление…";
-    try {
-      const res = await api("/api/update/apply", { method: "POST" });
-      toast(res.message || "Обновление применено");
-      if (!res.ok && res.url) window.open(res.url, "_blank", "noopener");
-      if (res.ok && !res.restarting) $("#updateSub").textContent = "Перезапустите приложение";
-    } catch (err) {
-      toast(err.message || "Не удалось обновить", "err");
-      $("#updateSub").textContent = "Нажмите, чтобы попробовать снова";
-    } finally {
-      card.dataset.updating = "0";
-    }
-  });
   const hide = $("#updateHide");
   if (hide) {
     hide.addEventListener("click", (e) => {
@@ -5524,7 +5490,7 @@ function bindUpdateCard() {
       e.stopPropagation();
       const title = $("#updateTitle").textContent || "";
       const version = card.dataset.version || title.replace(/^[^\d]*/, "").trim();
-      if (version) localStorage.setItem("vcUpdateDismissed", version);
+      if (version) localStorage.setItem("frameshot_dismissed_update", version);
       card.hidden = true;
     });
   }
@@ -5547,8 +5513,7 @@ window.addEventListener("hashchange", () => {
 (async function boot() {
   bindUpdateCard();
   ensureCreatorAttribution();
-  checkUpdates(true);
-  setInterval(() => checkUpdates(false), 30 * 60 * 1000);
+  checkUpdates();
   await checkHealth();
   checkSystem();
   await loadFontCatalog();

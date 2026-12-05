@@ -1725,7 +1725,10 @@ def _cut_highlight_part(
 
 
 def _stitch_crossfade_batch(parts: List[Path], out_path: Path, crossfade: float,
-                            encoder: Optional[str] = None, crf: int = 21) -> Path:
+                            encoder: Optional[str] = None, crf: int = 21,
+                            faststart: bool = True,
+                            on_progress: Optional[Callable[[float], None]] = None,
+                            is_cancelled: Optional[Callable[[], bool]] = None) -> Path:
     """Склеивает до ~12 частей с плавным xfade + acrossfade."""
     if len(parts) == 1:
         if parts[0] != out_path:
@@ -1736,7 +1739,7 @@ def _stitch_crossfade_batch(parts: List[Path], out_path: Path, crossfade: float,
     durs = [max(0.2, float(probe(p).get("duration") or 0.0)) for p in parts]
     cf = max(0.05, min(1.0, float(crossfade)))
 
-    cmd = [ffmpeg(), "-y", "-v", "error"]
+    cmd = [ffmpeg(), "-y", "-v", "error", "-progress", "pipe:1"]
     for p in parts:
         cmd += ["-i", str(p)]
 
@@ -1762,22 +1765,29 @@ def _stitch_crossfade_batch(parts: List[Path], out_path: Path, crossfade: float,
 
     fc = ";".join(v_filters + a_filters)
     tmp = out_path.with_suffix(".tmp.mp4")
+    movflags = ["-movflags", "+faststart"] if faststart else []
     cmd += ["-filter_complex", fc, "-map", "[vout]", "-map", "[aout]"]
     if encoder:
         cmd += _hw_args(encoder, crf)
     else:
         cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", str(crf), "-pix_fmt", "yuv420p"]
-    cmd += ["-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(tmp)]
+    cmd += ["-c:a", "aac", "-b:a", "160k"] + movflags + [str(tmp)]
 
-    proc = run(cmd)
-    if (proc.returncode != 0 or not tmp.exists()) and encoder:
+    result = _run_ffmpeg(cmd, acc_dur, on_progress=on_progress, is_cancelled=is_cancelled)
+    if result.get("cancelled"):
+        raise Cancelled()
+    ok = result.get("returncode") == 0 and tmp.exists()
+    if not ok and encoder:
         fb = cmd[:cmd.index("-map") + 4] + [
             "-c:v", "libx264", "-preset", "veryfast", "-crf", str(crf), "-pix_fmt", "yuv420p",
-            "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(tmp),
-        ]
-        proc = run(fb)
-    if proc.returncode != 0 or not tmp.exists():
-        raise MediaError("Не удалось склеить хайлайт: " + (proc.stderr or "")[-400:])
+            "-c:a", "aac", "-b:a", "160k",
+        ] + movflags + [str(tmp)]
+        result = _run_ffmpeg(fb, acc_dur, on_progress=on_progress, is_cancelled=is_cancelled)
+        if result.get("cancelled"):
+            raise Cancelled()
+        ok = result.get("returncode") == 0 and tmp.exists()
+    if not ok:
+        raise MediaError("Не удалось склеить хайлайт: " + (result.get("tail") or "")[-400:])
     os.replace(tmp, out_path)
     return out_path
 
@@ -1861,6 +1871,17 @@ def render_highlight(
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     cf = max(0.0, float(crossfade or 0.0))
+
+    def stitch_progress(start: float, end: float, label: str):
+        if not on_progress:
+            return None
+
+        def report(p: float) -> None:
+            value = max(0.0, min(1.0, float(p)))
+            on_progress(start + (end - start) * value, f"{label} {int(value * 100)}%")
+
+        return report
+
     if len(parts) == 1:
         import shutil
         shutil.copy2(parts[0], out_path)
@@ -1880,17 +1901,33 @@ def render_highlight(
         # Батчинг по 10 сцен, чтобы не перегружать filter_complex на длинных фильмах.
         batch_size = 10
         if len(parts) <= batch_size + 2:
-            _stitch_crossfade_batch(parts, out_path, cf, encoder=encoder)
+            _stitch_crossfade_batch(
+                parts, out_path, cf, encoder=encoder,
+                on_progress=stitch_progress(0.82, 0.94, "Склейка сцен…"),
+                is_cancelled=is_cancelled,
+            )
         else:
             batches: List[Path] = []
+            total_batches = (len(parts) + batch_size - 1) // batch_size
             for b_idx in range(0, len(parts), batch_size):
                 if is_cancelled and is_cancelled():
                     raise Cancelled()
                 chunk = parts[b_idx:b_idx + batch_size]
                 b_path = parts_dir / f"batch_{b_idx // batch_size}.mp4"
-                _stitch_crossfade_batch(chunk, b_path, cf, encoder=encoder)
+                n = b_idx // batch_size
+                start = 0.82 + 0.08 * n / total_batches
+                end = 0.82 + 0.08 * (n + 1) / total_batches
+                _stitch_crossfade_batch(
+                    chunk, b_path, cf, encoder=encoder, faststart=False,
+                    on_progress=stitch_progress(start, end, f"Склейка батча {n + 1}/{total_batches}…"),
+                    is_cancelled=is_cancelled,
+                )
                 batches.append(b_path)
-            _stitch_crossfade_batch(batches, out_path, cf, encoder=encoder)
+            _stitch_crossfade_batch(
+                batches, out_path, cf, encoder=encoder,
+                on_progress=stitch_progress(0.90, 0.94, "Финальная склейка…"),
+                is_cancelled=is_cancelled,
+            )
 
     if music_path and Path(music_path).exists() and float(music_volume or 0) > 0:
         if on_progress:

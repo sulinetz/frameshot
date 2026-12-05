@@ -858,6 +858,7 @@
               <select id="wzPicker">${PICKER_OPTIONS.map(([k, v]) => `<option value="${k}" ${wizard.opts.picker === k ? "selected" : ""}>${v}</option>`).join("")}</select>
             </div>
           </div>
+          <div class="opt-hint" id="wzHlSpeedHint"${targetMin >= 5 ? "" : ' style="display:none"'}>Для хайлайта от 5 минут «Жёсткая склейка (без перехода)» собирается без перекодирования и в разы быстрее: плавные переходы перекодируют весь ролик.</div>
           <div class="row2">
             <div class="field"><label>Распознавание речи</label>
               <select id="wzAsrProfile">
@@ -951,10 +952,16 @@
   function bindCount() {
     if (wizard.opts.task_mode === "highlight") {
       const hlInput = $("#wzHlTargetMin");
+      const speedHint = $("#wzHlSpeedHint");
+      const updateSpeedHint = () => {
+        if (speedHint) speedHint.style.display = Number(wizard.opts.highlight_target_min || 10) >= 5 ? "" : "none";
+      };
+      updateSpeedHint();
       if (hlInput) {
         hlInput.addEventListener("input", () => {
           const val = pxClamp(Math.round(Number(hlInput.value) || 10), 1, 120);
           wizard.opts.highlight_target_min = val;
+          updateSpeedHint();
           $$("#wzHlDurSeg button").forEach((b) => b.classList.toggle("active", Number(b.dataset.val) === val));
         });
       }
@@ -964,6 +971,7 @@
           const btn = e.target.closest("button[data-val]");
           if (!btn) return;
           wizard.opts.highlight_target_min = Number(btn.dataset.val);
+          updateSpeedHint();
           $$("#wzHlDurSeg button").forEach((b) => b.classList.toggle("active", b === btn));
           if (hlInput) hlInput.value = String(wizard.opts.highlight_target_min);
         });
@@ -1212,6 +1220,13 @@
               <div class="opt-hint">Ключи хранятся в папке данных приложения и не попадают ни в проект, ни в репозиторий. Пустое поле не стирает сохранённый ключ. Выбор «кто ищет моменты» — на шаге «Нарезка».</div>
             </div>
             <div id="settingsInterface" hidden>
+            <div class="field"><label>Обновления <span class="muted" id="setAppVersion"></span></label>
+              <label class="toggle"><input type="checkbox" id="setCheckUpdates" checked /><span class="track"></span><span>Проверять обновления при запуске</span></label>
+              <div class="wz-actions" style="margin-top:8px">
+                <button class="btn-ghost" id="checkUpdatesNowBtn" type="button">Проверить сейчас</button>
+                <span class="opt-hint" id="updateCheckStatus"></span>
+              </div>
+            </div>
             <div class="field"><label>Анимации интерфейса</label>
               <label class="toggle"><input type="checkbox" id="setMotion" ${currentMotion() === "on" ? "checked" : ""}/><span class="track"></span><span>Плавные появления и наведения</span></label>
               <div class="opt-hint">Если система просит «уменьшить движение», анимации можно включить здесь вручную.</div>
@@ -1419,6 +1434,8 @@
       }
       const tgChat = $("#setTgChatId");
       if (tgChat && document.activeElement !== tgChat) tgChat.value = s.tg_chat_id || "";
+      const chkUpd = $("#setCheckUpdates");
+      if (chkUpd) chkUpd.checked = s.check_updates !== false;
       refreshWhisperState();
     };
     /* Наличие модели распознавания: предупреждаем и даём скачать заранее. */
@@ -1472,13 +1489,14 @@
         whisper_model: ($("#setWhisperModel") || {}).value || "small",
         asr_terms: ($("#setAsrTerms") || {}).value || "",
         tg_bot_token: ($("#setTgToken") || {}).value ? $("#setTgToken").value.trim() : "",
-        tg_chat_id: ($("#setTgChatId") || {}).value ? $("#setTgChatId").value.trim() : ""
+        tg_chat_id: ($("#setTgChatId") || {}).value ? $("#setTgChatId").value.trim() : "",
+        check_updates: $("#setCheckUpdates") ? $("#setCheckUpdates").checked : true
       })
     }).then(applyState).catch((err) => toast(err.message || "Не удалось сохранить", "err"));
     ["#setDeepseekKey", "#setGeminiKey", "#setOpenrouterKey", "#setPolzaKey",
      "#setDeepseekModel", "#setGeminiModel", "#setOpenrouterModel", "#setPolzaModel",
      "#setLocalLlmBaseUrl", "#setLocalLlmModel", "#setLocalLlmKey",
-     "#setProxy", "#setAsrTerms", "#setTgToken", "#setTgChatId"]
+     "#setProxy", "#setAsrTerms", "#setTgToken", "#setTgChatId", "#setCheckUpdates"]
       .forEach((selector) => {
         const el = $(selector);
         if (el) el.addEventListener("change", save);
@@ -1560,6 +1578,33 @@
       }).then((s) => { applyState(s); toast("Ключи удалены"); })
         .catch((err) => toast(err.message || "Не удалось удалить", "err"));
     });
+    api("/api/update").then((u) => {
+      const ver = $("#setAppVersion");
+      if (ver && u && u.current) ver.textContent = `(текущая: v${u.current})`;
+    }).catch(() => {});
+    const updBtn = $("#checkUpdatesNowBtn");
+    const updSt = $("#updateCheckStatus");
+    if (updBtn) {
+      updBtn.addEventListener("click", async () => {
+        updBtn.disabled = true;
+        if (updSt) updSt.textContent = "Проверяю…";
+        try {
+          const res = await api("/api/update/check", { method: "POST" });
+          if (res.error) {
+            if (updSt) updSt.textContent = `Ошибка сети: ${res.error}`;
+          } else if (res.available && res.latest) {
+            if (updSt) updSt.textContent = `Доступна ${res.latest}`;
+            if (typeof renderUpdate === "function") renderUpdate(res);
+          } else {
+            if (updSt) updSt.textContent = "Установлена последняя версия";
+          }
+        } catch (err) {
+          if (updSt) updSt.textContent = err.message || "Ошибка проверки";
+        } finally {
+          updBtn.disabled = false;
+        }
+      });
+    }
     api("/api/app-settings").then(applyState).then(() => refreshModels(true))
       .catch((err) => toast(err.message || "Не удалось загрузить настройки", "err"));
   }

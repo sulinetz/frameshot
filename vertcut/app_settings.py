@@ -85,6 +85,7 @@ DEFAULTS: Dict[str, Any] = {
     "proxy": "",
     "tg_bot_token": "",
     "tg_chat_id": "",
+    "check_updates": True,
 }
 
 
@@ -100,9 +101,12 @@ def _read() -> Dict[str, Any]:
     except Exception:  # noqa: BLE001 — битый файл не должен ронять приложение
         pass
     merged = dict(DEFAULTS)
-    for key in DEFAULTS:
+    for key, default_val in DEFAULTS.items():
         value = data.get(key)
-        if isinstance(value, str):
+        if isinstance(default_val, bool):
+            if isinstance(value, bool):
+                merged[key] = value
+        elif isinstance(value, str):
             merged[key] = value
     return merged
 
@@ -140,6 +144,8 @@ def save(patch: Dict[str, Any]) -> Dict[str, Any]:
             data["tg_bot_token"] = patch["tg_bot_token"].strip()[:200]
         if patch.get("clear_tg_bot_token"):
             data["tg_bot_token"] = ""
+        if isinstance(patch.get("check_updates"), bool):
+            data["check_updates"] = bool(patch["check_updates"])
         for prov in _PROVIDERS:
             value = patch.get(f"{prov}_key")
             if isinstance(value, str):
@@ -179,6 +185,7 @@ def public() -> Dict[str, Any]:
         "tg_chat_id": data["tg_chat_id"],
         "tg_bot_token_set": bool(data.get("tg_bot_token")),
         "tg_bot_token_hint": _mask(data.get("tg_bot_token") or ""),
+        "check_updates": bool(data.get("check_updates", True)),
         "local_llm_base_url": (data.get("local_llm_base_url")
                                or DEFAULT_LOCAL_LLM_BASE_URL),
     }

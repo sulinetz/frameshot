@@ -59,7 +59,7 @@ vertcut/
   live.py           запись HLS-эфиров и нарезка окон
   utils.py          probe, run, аудиодорожки, извлечение аудио
   sysmon.py         CPU/GPU/ENC, температура GPU и свободное место для панели
-  updater.py        проверка обновлений (выключена в этой сборке)
+  updater.py        проверка обновлений (GitHub Releases, кэш 12 ч)
 tests/              pytest
 tools/              benchmark, enable_cuda.py и служебные скрипты
 assets/             шрифты, иконки, YuNet, adhd_bg/

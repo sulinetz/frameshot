@@ -50,6 +50,7 @@ class AppSettingsIn(BaseModel):
     proxy: Optional[str] = None
     tg_bot_token: Optional[str] = None
     tg_chat_id: Optional[str] = None
+    check_updates: Optional[bool] = None
     clear_deepseek_key: bool = False
     clear_gemini_key: bool = False
     clear_openrouter_key: bool = False
@@ -471,6 +472,14 @@ async def update_state(force: bool = False) -> Dict[str, Any]:
         return await run_in_threadpool(updater.check, True)
     updater.maybe_check_async()
     return updater.payload()
+
+
+@app.post("/api/update/check")
+async def update_check_now() -> Dict[str, Any]:
+    """Принудительная проверка обновлений по кнопке из Настроек."""
+    from . import updater
+
+    return await run_in_threadpool(updater.check, True)
 
 
 @app.post("/api/update/settings")
