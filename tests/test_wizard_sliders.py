@@ -68,3 +68,23 @@ def test_wizard_subs_toggle_does_not_open_file_dialog():
     assert "\n    bindSource(project);" not in render_body
 
 
+def test_wizard_task_mode_switch_rerenders():
+    text = _wizard_source()
+    # Кнопки и подсказка режима строятся из task_mode, поэтому после клика
+    # нужен полный render(), иначе active и описание остаются старыми.
+    assert 'data-task="clips"' in text
+    assert 'data-task="highlight"' in text
+    assert 'wizard.opts.task_mode !== "highlight" ? "active" : ""' in text
+    assert 'wizard.opts.task_mode === "highlight" ? "active" : ""' in text
+    assert "Собирает один ролик из самых важных сцен" in text
+
+    start = text.index('const taskSeg = $("#wzTaskMode");')
+    end = text.index("""$$('input[name="wzAudio"]'""", start)
+    handler = text[start:end]
+    assert "wizard.opts.task_mode = mode;" in handler
+    assert 'if (mode === "highlight")' in handler
+    assert "render();" in handler
+    # renderStep не существует; вызов давал ReferenceError и блокировал UI.
+    assert "renderStep(" not in text
+
+

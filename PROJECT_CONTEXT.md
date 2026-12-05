@@ -19,7 +19,7 @@ cd vertcut
 ```
 
 Данные (база, проекты, модели, логи): `%APPDATA%\FrameShot`.
-Тяжёлые проекты можно вынести на другой диск: `VERTCUT_PROJECTS` или строка пути
+Тяжёлые проекты можно вынести на другой диск: `FRAMESHOT_PROJECTS` или строка пути
 в `%APPDATA%\FrameShot\projects_dir.txt`. База и модели остаются на системном диске.
 Код и окружение: `vertcut\`.
 
@@ -46,7 +46,7 @@ vertcut/
   downloader.py     yt-dlp: качества, cookies, экономичный режим
   transcribe.py     Whisper: устройство, чанки, VAD, повтор, профили, кэш
   analyze.py        поиск «вирусных» моментов, дедупликация
-  semantic.py       выбор моментов нейросетью (DeepSeek / Gemini), откат на эвристики
+  semantic.py       выбор моментов нейросетью (облако или локальная LLM), откат на эвристики
   app_settings.py   ключи API и модели (в %APPDATA%, не в проекте)
   reframe.py        лица, врезка facecam, траектория кропа
   timeline.py       склейки пауз, скорость, вставки, пересчёт слов и кропа
@@ -114,7 +114,7 @@ assets/             шрифты, иконки, YuNet, adhd_bg/
 Ключевые группы:
 
 - нарезка: `count` (0 — авто по длине), `min_dur`, `max_dur`, `target_dur`,
-  `select`, `picker` (`local` / `auto` / `openrouter` / `polza` / `deepseek` / `gemini`),
+  `select`, `picker` (`local` / `local_llm` / `auto` / `openrouter` / `polza` / `deepseek` / `gemini`),
   `mood_filter`, `type_filter`, `min_score`
 - кадр: `aspect`, `mode`, `layout`, `split_ratio`, `zoom`
 - субтитры: `subtitles`, `accent`, `sub_*`, `line_gap`, `export_subs`,
@@ -201,7 +201,8 @@ payload только известные ключи (`CLIP_SETTING_KEYS`). Нов
 - пересчёт таймингов и кропа при склейках/скорости (`timeline.py`)
 - сохранение fps источника, экспорт ASS/SRT без вжигания
 - дедупликация, пресеты длительности до 3 минут, 61–90 с
-- выбор моментов нейросетью: DeepSeek, Gemini, OpenRouter или Polza.ai по тексту
+- выбор моментов нейросетью: DeepSeek, Gemini, OpenRouter, Polza.ai или локальная
+  Ollama/LM Studio по тексту
   транскрипта, метка настроения и объяснение у клипа, фильтр настроений и порог оценки,
   кэш ответов, автоматический откат на эвристики; ключи — в «Настройки → Нейросеть»
 - живой предпросмотр кадра в редакторе (зеркало, наклон, стык split-screen)

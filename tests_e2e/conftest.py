@@ -19,7 +19,7 @@ _SESSION_ROOT: Optional[Path] = None
 
 
 def _ensure_session_env() -> Path:
-    """Point VERTCUT_DATA/VERTCUT_TEMP to a session temp dir before vertcut import."""
+    """Point FRAMESHOT_DATA/FRAMESHOT_TEMP to a session temp dir before vertcut import."""
     global _SESSION_ROOT
     if _SESSION_ROOT is None:
         _SESSION_ROOT = Path(tempfile.mkdtemp(prefix="vertcut_e2e_session_"))
@@ -27,8 +27,8 @@ def _ensure_session_env() -> Path:
         temp_dir = _SESSION_ROOT / "temp"
         data_dir.mkdir(parents=True, exist_ok=True)
         temp_dir.mkdir(parents=True, exist_ok=True)
-        os.environ["VERTCUT_DATA"] = str(data_dir)
-        os.environ["VERTCUT_TEMP"] = str(temp_dir)
+        os.environ["FRAMESHOT_DATA"] = str(data_dir)
+        os.environ["FRAMESHOT_TEMP"] = str(temp_dir)
     return _SESSION_ROOT
 
 
@@ -106,8 +106,8 @@ def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     for d in (data_dir, projects_dir, models_dir, temp_dir, ads_dir, fonts_dir, runtime_fonts_dir):
         d.mkdir(parents=True, exist_ok=True)
 
-    monkeypatch.setenv("VERTCUT_DATA", str(data_dir))
-    monkeypatch.setenv("VERTCUT_TEMP", str(temp_dir))
+    monkeypatch.setenv("FRAMESHOT_DATA", str(data_dir))
+    monkeypatch.setenv("FRAMESHOT_TEMP", str(temp_dir))
     monkeypatch.setenv("TMP", str(temp_dir))
     monkeypatch.setenv("TEMP", str(temp_dir))
     monkeypatch.setenv("TMPDIR", str(temp_dir))

@@ -752,11 +752,12 @@ function heroHTML() {
         ${optIcon("count", "ico-purple")}
         <div>
           <span class="opt-label">Кто выбирает моменты</span>
-          <span class="opt-hint">Локально — эвристики по речи, офлайн и бесплатно. Нейросеть читает весь текст выпуска и ищет моменты по смыслу. Ключи — в «Настройки → Нейросеть».</span>
+          <span class="opt-hint">Локально — эвристики по речи, офлайн и бесплатно. Нейросеть читает весь текст выпуска и ищет моменты по смыслу. «Локальная LLM» — Ollama или LM Studio на вашем компьютере; ключи и адрес — в «Настройки → Нейросеть».</span>
         </div>
         <div class="opt-control">
           <select id="aiPicker">
             <option value="local" ${o.picker === "local" ? "selected" : ""}>Локально</option>
+            <option value="local_llm" ${o.picker === "local_llm" ? "selected" : ""}>Локальная LLM (Ollama / LM Studio)</option>
             <option value="auto" ${o.picker === "auto" ? "selected" : ""}>Авто: все подключённые</option>
             <option value="openrouter" ${o.picker === "openrouter" ? "selected" : ""}>OpenRouter</option>
             <option value="polza" ${o.picker === "polza" ? "selected" : ""}>Polza.ai</option>

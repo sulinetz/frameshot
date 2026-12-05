@@ -20,7 +20,7 @@ from . import (_brand, ads, app_settings, composition, custom_fonts, db, jobs,
                pipeline, semantic, tiktok, transcribe)
 from ._version import __version__
 from .config import (ADHD_SPLIT_BACKEND_MIN, ADHD_SPLIT_UI_MAX, ADHD_SPLIT_UI_MIN,
-                     ASSETS_DIR, DATA_DIR, PROJECTS_DIR, WEB_DIR, ffmpeg)
+                     ASSETS_DIR, DATA_DIR, PROJECTS_DIR, WEB_DIR, ffmpeg, get_env)
 
 
 class ProjectIn(BaseModel):
@@ -42,6 +42,9 @@ class AppSettingsIn(BaseModel):
     openrouter_model: Optional[str] = None
     polza_key: Optional[str] = None
     polza_model: Optional[str] = None
+    local_llm_key: Optional[str] = None
+    local_llm_model: Optional[str] = None
+    local_llm_base_url: Optional[str] = None
     whisper_model: Optional[str] = None
     asr_terms: Optional[str] = None
     proxy: Optional[str] = None
@@ -51,6 +54,7 @@ class AppSettingsIn(BaseModel):
     clear_gemini_key: bool = False
     clear_openrouter_key: bool = False
     clear_polza_key: bool = False
+    clear_local_llm_key: bool = False
     clear_tg_bot_token: bool = False
 
 
@@ -119,6 +123,11 @@ class AdMapIn(BaseModel):
 
 class CheckKeyIn(BaseModel):
     provider: str
+
+
+class LocalLlmTestIn(BaseModel):
+    base_url: Optional[str] = None
+    api_key: Optional[str] = None
 
 
 class RetryIn(BaseModel):
@@ -262,7 +271,7 @@ ALLOWED_UPLOAD_SUFFIXES = {
     ".mp4", ".mov", ".mkv", ".webm", ".m4v", ".avi", ".ts", ".mts", ".m2ts",
     ".mp3", ".m4a", ".wav", ".aac", ".ogg", ".flac",
 }
-MAX_UPLOAD_BYTES = int(float(os.environ.get("VERTCUT_MAX_UPLOAD_GB", "0") or "0") * 1024 ** 3)
+MAX_UPLOAD_BYTES = int(float(get_env("MAX_UPLOAD_GB", "0") or "0") * 1024 ** 3)
 MAX_FONT_BYTES = 24 * 1024 * 1024
 
 
@@ -497,6 +506,11 @@ def app_settings_save(body: AppSettingsIn) -> Dict[str, Any]:
         body.whisper_model = normalized
     if body.asr_terms is not None and len(body.asr_terms) > 2000:
         raise HTTPException(400, "Словарь терминов длиннее 2000 символов")
+    if body.local_llm_base_url is not None:
+        try:
+            body.local_llm_base_url = semantic.normalize_base_url(body.local_llm_base_url)
+        except semantic.LLMError as exc:
+            raise HTTPException(400, str(exc)) from exc
     app_settings.save(body.model_dump(exclude_none=True))
     return {"ok": True, **app_settings.public()}
 
@@ -504,7 +518,8 @@ def app_settings_save(body: AppSettingsIn) -> Dict[str, Any]:
 @app.get("/api/app-settings/models")
 def app_settings_models(provider: Optional[str] = None) -> Dict[str, Any]:
     """Каталог моделей провайдеров. OpenRouter отдаёт список без ключа."""
-    keys = [provider] if provider in semantic.PROVIDERS else list(semantic.PROVIDERS)
+    keys = ([provider] if provider in semantic.PROVIDERS
+            else [p for p in semantic.PROVIDERS if p != "local_llm"])
     catalogs: Dict[str, Any] = {}
     for key in keys:
         try:
@@ -522,6 +537,12 @@ def app_settings_models(provider: Optional[str] = None) -> Dict[str, Any]:
 @app.post("/api/app-settings/check")
 def app_settings_check(body: CheckKeyIn) -> Dict[str, Any]:
     return semantic.check_key(body.provider)
+
+
+@app.post("/api/settings/ai/test-local")
+def settings_ai_test_local(body: LocalLlmTestIn = LocalLlmTestIn()) -> Dict[str, Any]:
+    """Проверка Ollama/LM Studio и список моделей без сохранения настроек."""
+    return semantic.test_local_llm(body.base_url or "", body.api_key or "")
 
 
 @app.get("/api/whisper/status")
@@ -771,7 +792,7 @@ async def _store_upload(pid: str, file: UploadFile) -> Path:
                     raise HTTPException(
                         413,
                         f"Файл больше {size_hint} — загрузите фрагмент короче "
-                        "или поднимите VERTCUT_MAX_UPLOAD_GB",
+                        "или поднимите FRAMESHOT_MAX_UPLOAD_GB",
                     )
                 fh.write(chunk)
         if part.stat().st_size < 1024:
@@ -1487,7 +1508,7 @@ async def upload_dub(pid: str, file: UploadFile = File(...)) -> Dict[str, Any]:
                     size_hint = (f"{MAX_UPLOAD_BYTES / 1024 ** 3:.1f} ГБ"
                                  if MAX_UPLOAD_BYTES >= 1024 ** 3
                                  else f"{MAX_UPLOAD_BYTES / 1024 ** 2:.0f} МБ")
-                    raise HTTPException(413, f"Файл больше {size_hint} — поднимите VERTCUT_MAX_UPLOAD_GB")
+                    raise HTTPException(413, f"Файл больше {size_hint} — поднимите FRAMESHOT_MAX_UPLOAD_GB")
                 fh.write(chunk)
         # Проверяем временный файл: старый дубляж остаётся, пока новый не прошёл
         # проверку. Иначе сбойная загрузка оставляет проект без звука.

@@ -1229,6 +1229,20 @@ select option, select optgroup { background: #16161c; color: var(--text); }
   box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.14);
 }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+/* В настройках подписи могут занимать две строки: резервируем высоту,
+   чтобы поля ввода в соседних колонках стояли на одной линии. */
+#settingsAi .row2 > .field > label,
+#settingsFrame .row2 > .field > label {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 2.6em;
+  line-height: 1.2;
+}
+#settingsAi > * + *,
+#settingsFrame > * + * { margin-top: 14px; }
+#settingsAi > .wz-actions,
+#settingsFrame > .wz-actions { margin-top: 20px; }
 .range-row { display: grid; grid-template-columns: 1fr 76px; gap: 10px; align-items: center; }
 
 input[type="range"] {
@@ -2143,6 +2157,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: #7657e8; }
 .opt-hint { color: #918da2; }
 .warn-box { color: #936a20; background: #fff7e5; border-color: #f6e5b9; }
 .error-box, .tmpl-error { color: #bd4e5b; background: #fff1f2; border-color: #f3d5d9; }
+.warn-box strong { color: #936a20; }
+.error-box strong { color: #8f2430; }
 .success-box { color: #218b68; background: #eaf8f1; border-color: #d5f0e3; }
 #toasts > div { color: #fff; box-shadow: 0 8px 24px rgba(38, 30, 65, .18); }
 
@@ -2617,3 +2633,32 @@ input[type="range"]::-webkit-slider-thumb {
 .hl-copy-titles { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 .hl-copy-desc { margin: 0; font-size: 12.5px; color: var(--muted, #6a7080); }
 .hl-copy-tags { font-size: 12px; color: var(--accent, #7657e8); }
+
+.settings-local-llm {
+  margin: 16px 0 10px;
+  padding: 14px 16px 16px;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.02);
+}
+.settings-local-llm .field { min-width: 0; }
+.settings-local-llm .local-key-row { margin-top: 16px; }
+.local-presets { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.local-presets-label { font-size: 12px; color: #918da2; }
+.local-preset {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(118, 87, 232, 0.28);
+  background: rgba(118, 87, 232, 0.06);
+  color: #7657e8;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.local-preset:hover {
+  border-color: rgba(118, 87, 232, 0.55);
+  background: rgba(118, 87, 232, 0.12);
+  color: #5135bf;
+}
+.local-preset:focus-visible { outline: 2px solid rgba(118, 87, 232, 0.5); outline-offset: 2px; }
+.local-model-select { width: 100%; }

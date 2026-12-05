@@ -22,6 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = Path(tempfile.mkdtemp(prefix="vertcut-selftest-"))
+os.environ["FRAMESHOT_DATA"] = str(DATA)
 os.environ["VERTCUT_DATA"] = str(DATA)
 sys.path.insert(0, str(ROOT))
 

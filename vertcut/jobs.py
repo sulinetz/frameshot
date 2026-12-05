@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict
 
 from . import db, live, pipeline
-from .config import MAX_WORKERS
+from .config import MAX_WORKERS, get_env
 
 _project_pool = ThreadPoolExecutor(max_workers=max(1, MAX_WORKERS), thread_name_prefix="project")
 _clip_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="clip")
@@ -16,7 +16,7 @@ _lock = threading.Lock()
 # Каждый эфир — отдельный поток. Раньше стримы шли через пул на 3 места, и
 # несколько «ждущих эфир» записей навсегда занимали очередь: следующая запись
 # висела на «Запись · подключение», хотя ничего не начиналось.
-MAX_STREAMS = max(1, int(os.environ.get("VERTCUT_MAX_STREAMS", "6")))
+MAX_STREAMS = max(1, int(get_env("MAX_STREAMS", "6")))
 _streams: Dict[str, threading.Thread] = {}
 _streams_lock = threading.Lock()
 

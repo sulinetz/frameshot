@@ -16,18 +16,18 @@ from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urljoin
 
 from . import analyze, db, pipeline, transcribe, utils
-from .config import PROJECTS_DIR, ffmpeg
+from .config import PROJECTS_DIR, ffmpeg, get_env
 from .errors import Cancelled
 
 # Первое окно короче остальных: первый клип появляется через несколько минут,
 # а не после полного пятиминутного окна.
-WINDOW_SECONDS = max(60, int(os.environ.get("VERTCUT_LIVE_WINDOW", "300")))
-FIRST_WINDOW_SECONDS = max(30, int(os.environ.get("VERTCUT_LIVE_FIRST_WINDOW", "120")))
+WINDOW_SECONDS = max(60, int(get_env("LIVE_WINDOW", "300")))
+FIRST_WINDOW_SECONDS = max(30, int(get_env("LIVE_FIRST_WINDOW", "120")))
 MIN_TAIL_SECONDS = 8.0
 POLL_SECONDS = 1.5
-OFFLINE_RETRY_SECONDS = max(5.0, float(os.environ.get("VERTCUT_LIVE_OFFLINE_RETRY", "30")))
+OFFLINE_RETRY_SECONDS = max(5.0, float(get_env("LIVE_OFFLINE_RETRY", "30")))
 MAX_BACKOFF_SECONDS = 30.0
-SEGMENT_WORKERS = max(1, min(8, int(os.environ.get("VERTCUT_LIVE_DOWNLOAD_WORKERS", "4"))))
+SEGMENT_WORKERS = max(1, min(8, int(get_env("LIVE_DOWNLOAD_WORKERS", "4"))))
 SEGMENT_BATCH = 12
 AD_MARKERS = re.compile(
     r"twitch-stitched-ad|SCTE35|CUE-OUT|CUE-IN|X-TV-TWITCH-AD|stitched-ad|EXT-X-CUE-OUT",

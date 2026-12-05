@@ -262,7 +262,7 @@
           if (wizard.opts.picker === "local") wizard.opts.picker = "auto";
           wizard.opts.subtitles = false;
         }
-        renderStep();
+        render();
       });
     }
     $$('input[name="wzAudio"]', audio).forEach((el) => el.addEventListener("change", () => {
@@ -1143,6 +1143,36 @@
                   <datalist id="setPolzaModelList"></datalist>
                 </div>
               </div>
+              <div class="settings-local-llm">
+                <div class="row2">
+                  <div class="field"><label>Локальная LLM (Ollama / LM Studio)</label>
+                    <input type="text" id="setLocalLlmBaseUrl" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:11434/v1" />
+                    <div class="opt-hint">Адрес OpenAI-совместимого сервера.</div>
+                    <div class="local-presets">
+                      <span class="local-presets-label">Пресеты:</span>
+                      <button type="button" class="local-preset" data-local-preset="http://127.0.0.1:11434/v1">Ollama</button>
+                      <button type="button" class="local-preset" data-local-preset="http://127.0.0.1:1234/v1">LM Studio</button>
+                    </div>
+                  </div>
+                  <div class="field"><label>Модель локальной LLM</label>
+                    <input type="text" id="setLocalLlmModel" placeholder="например qwen2.5:7b — можно ввести вручную" spellcheck="false" />
+                    <select id="setLocalLlmModelSelect" class="local-model-select" aria-label="Загруженные модели локальной LLM">
+                      <option value="">Выберите модель из списка…</option>
+                    </select>
+                    <div class="opt-hint" id="localLlmModelsState">Выберите модель из списка или введите ID вручную.</div>
+                  </div>
+                </div>
+                <div class="row2 local-key-row">
+                  <div class="field"><label>Ключ локальной LLM <span class="muted">(необязательно)</span></label>
+                    <input type="password" id="setLocalLlmKey" autocomplete="off" spellcheck="false" placeholder="не задан" />
+                    <div class="opt-hint" id="local_llmState">Ключ не нужен, если сервер локальный.</div>
+                  </div>
+                  <div class="field"><label>&nbsp;</label>
+                    <button class="btn-ghost" id="checkLocalLlm" type="button">Проверить и загрузить модели</button>
+                    <div class="opt-hint">Сервер должен быть запущен. Для Ollama: <code>ollama serve</code>, для LM Studio — Local Server.</div>
+                  </div>
+                </div>
+              </div>
               <div class="field"><label>Прокси для нейросетей</label>
                 <input type="text" id="setProxy" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:7901 — если нужен" />
               </div>
@@ -1278,6 +1308,7 @@
 
   /* Вкладка «Нейросеть»: ключи, модели и проверка доступа. */
   function bindAiSettings() {
+    let localModels = [];
     const fillModels = (selector, list, value) => {
       const el = $(selector);
       if (!el) return;
@@ -1301,6 +1332,24 @@
           `<option value="${esc(m.id)}" label="${esc(m.name || m.id)}"></option>`).join("");
       }
       if (!el.value && items.length) el.value = items[0].id;
+    };
+    const fillLocalModels = (models, current) => {
+      const select = $("#setLocalLlmModelSelect");
+      const input = $("#setLocalLlmModel");
+      if (!select) return;
+      const items = (models || []).map((m) => (typeof m === "string" ? { id: m, name: m } : m));
+      const value = (current !== undefined && current !== null)
+        ? String(current)
+        : (input ? input.value.trim() : "");
+      select.innerHTML = `<option value="">Выберите модель из списка…</option>` +
+        items.map((m) => `<option value="${esc(m.id)}">${esc(m.name || m.id)}</option>`).join("");
+      select.value = items.some((m) => m.id === value) ? value : "";
+      const state = $("#localLlmModelsState");
+      if (state) {
+        state.textContent = items.length
+          ? `Найдено моделей: ${items.length}. Выберите из списка или введите ID вручную.`
+          : "Модели ещё не загружены — нажмите «Проверить и загрузить модели».";
+      }
     };
     const refreshModels = async (silent) => {
       const state = $("#modelState");
@@ -1328,21 +1377,35 @@
       { id: "deepseek", cap: "Deepseek", hintEmpty: "не задан" },
       { id: "gemini", cap: "Gemini", hintEmpty: "не задан" },
       { id: "openrouter", cap: "Openrouter", hintEmpty: "sk-or-v1-…" },
-      { id: "polza", cap: "Polza", hintEmpty: "pza_…" }
+      { id: "polza", cap: "Polza", hintEmpty: "pza_…" },
+      { id: "local_llm", cap: "LocalLlm", hintEmpty: "не задан" }
     ];
     const applyState = (s) => {
       if (!s) return;
       aiProviders.forEach(({ id, cap, hintEmpty }) => {
         const st = $(`#${id}State`);
         const isSet = Boolean(s[`${id}_key_set`]);
-        if (st) st.textContent = isSet ? `Ключ сохранён: ${s[`${id}_key_hint`]}` : "Ключ не задан";
-        fillModels(`#set${cap}Model`, (s.model_choices || {})[id], s[`${id}_model`]);
+        if (st) st.textContent = isSet ? `Ключ сохранён: ${s[`${id}_key_hint`]}`
+          : (id === "local_llm" ? "Ключ не нужен, если сервер локальный." : "Ключ не задан");
+        if (id === "local_llm") {
+          const localInput = $("#setLocalLlmModel");
+          if (localInput && document.activeElement !== localInput) {
+            localInput.value = s.local_llm_model || "";
+          }
+          fillLocalModels(localModels, s.local_llm_model);
+        } else {
+          fillModels(`#set${cap}Model`, (s.model_choices || {})[id], s[`${id}_model`]);
+        }
         const inp = $(`#set${cap}Key`);
         if (inp) {
           inp.value = "";
           inp.placeholder = isSet ? "ключ сохранён — введите новый, чтобы заменить" : hintEmpty;
         }
       });
+      const localBase = $("#setLocalLlmBaseUrl");
+      if (localBase && document.activeElement !== localBase) {
+        localBase.value = s.local_llm_base_url || "http://127.0.0.1:11434/v1";
+      }
       const proxy = $("#setProxy");
       if (proxy && document.activeElement !== proxy) proxy.value = s.proxy || "";
       const whisper = $("#setWhisperModel");
@@ -1402,6 +1465,9 @@
         openrouter_model: $("#setOpenrouterModel") ? $("#setOpenrouterModel").value : "",
         polza_key: ($("#setPolzaKey") || {}).value ? $("#setPolzaKey").value.trim() : "",
         polza_model: $("#setPolzaModel") ? $("#setPolzaModel").value : "",
+        local_llm_key: ($("#setLocalLlmKey") || {}).value ? $("#setLocalLlmKey").value.trim() : "",
+        local_llm_model: $("#setLocalLlmModel") ? $("#setLocalLlmModel").value : "",
+        local_llm_base_url: $("#setLocalLlmBaseUrl") ? $("#setLocalLlmBaseUrl").value.trim() : "",
         proxy: $("#setProxy").value.trim(),
         whisper_model: ($("#setWhisperModel") || {}).value || "small",
         asr_terms: ($("#setAsrTerms") || {}).value || "",
@@ -1411,11 +1477,25 @@
     }).then(applyState).catch((err) => toast(err.message || "Не удалось сохранить", "err"));
     ["#setDeepseekKey", "#setGeminiKey", "#setOpenrouterKey", "#setPolzaKey",
      "#setDeepseekModel", "#setGeminiModel", "#setOpenrouterModel", "#setPolzaModel",
+     "#setLocalLlmBaseUrl", "#setLocalLlmModel", "#setLocalLlmKey",
      "#setProxy", "#setAsrTerms", "#setTgToken", "#setTgChatId"]
       .forEach((selector) => {
         const el = $(selector);
         if (el) el.addEventListener("change", save);
       });
+    const localModelInput = $("#setLocalLlmModel");
+    const localModelSelect = $("#setLocalLlmModelSelect");
+    if (localModelInput) localModelInput.addEventListener("input", () => {
+      if (!localModelSelect) return;
+      const value = localModelInput.value.trim();
+      localModelSelect.value = Array.from(localModelSelect.options)
+        .some((o) => o.value && o.value === value) ? value : "";
+    });
+    if (localModelSelect) localModelSelect.addEventListener("change", () => {
+      if (!localModelInput) return;
+      localModelInput.value = localModelSelect.value;
+      save();
+    });
     const whisperSelect = $("#setWhisperModel");
     if (whisperSelect) whisperSelect.addEventListener("change", () => {
       save();
@@ -1440,11 +1520,43 @@
     if (orCheck) orCheck.addEventListener("click", () => check("openrouter", "#checkOpenrouter"));
     const pzCheck = $("#checkPolza");
     if (pzCheck) pzCheck.addEventListener("click", () => check("polza", "#checkPolza"));
+    const localCheck = $("#checkLocalLlm");
+    if (localCheck) localCheck.addEventListener("click", () => {
+      const restore = localCheck.textContent;
+      localCheck.disabled = true;
+      localCheck.textContent = "Проверяю…";
+      const baseUrl = ($("#setLocalLlmBaseUrl") || {}).value || "";
+      const key = ($("#setLocalLlmKey") || {}).value || "";
+      api("/api/settings/ai/test-local", {
+        method: "POST",
+        body: JSON.stringify({ base_url: baseUrl, api_key: key })
+      }).then((res) => {
+        localModels = res.models || [];
+        fillLocalModels(localModels);
+        const st = $("#localLlmModelsState");
+        if (st) {
+          if (res.ok) {
+            const count = (res.models || []).length;
+            st.textContent = `Найдено моделей: ${count}. ${res.message || "Сервер доступен"}`;
+          } else {
+            st.textContent = res.message || "Не удалось получить список моделей";
+          }
+        }
+        toast(res.message || (res.ok ? "Локальный сервер доступен" : "Ошибка"), res.ok ? "ok" : "err");
+        if (res.ok) save();
+      }).catch((err) => toast(err.message || "Не удалось проверить локальный сервер", "err"))
+        .finally(() => { localCheck.disabled = false; localCheck.textContent = restore; });
+    });
+    $$("[data-local-preset]").forEach((btn) => btn.addEventListener("click", () => {
+      const input = $("#setLocalLlmBaseUrl");
+      if (input) input.value = btn.dataset.localPreset || "";
+      save();
+    }));
     $("#clearAiKeys").addEventListener("click", () => {
       if (!confirm("Удалить сохранённые ключи нейросетей?")) return;
       api("/api/app-settings", {
         method: "POST",
-        body: JSON.stringify({ clear_deepseek_key: true, clear_gemini_key: true, clear_openrouter_key: true, clear_polza_key: true })
+        body: JSON.stringify({ clear_deepseek_key: true, clear_gemini_key: true, clear_openrouter_key: true, clear_polza_key: true, clear_local_llm_key: true })
       }).then((s) => { applyState(s); toast("Ключи удалены"); })
         .catch((err) => toast(err.message || "Не удалось удалить", "err"));
     });

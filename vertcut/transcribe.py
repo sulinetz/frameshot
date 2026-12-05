@@ -27,7 +27,8 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import app_settings, utils
 from .config import (DATA_DIR, MODELS_DIR, WHISPER_COMPUTE, WHISPER_CUDA_COMPUTE,
-                     WHISPER_DEVICE, WHISPER_LOCAL_DIR, WHISPER_MODEL, ffmpeg)
+                     WHISPER_DEVICE, WHISPER_LOCAL_DIR, WHISPER_MODEL, ffmpeg,
+                     get_env)
 from .errors import Cancelled
 
 # Всё, что качает HuggingFace, держим внутри папки проекта.
@@ -74,7 +75,7 @@ BASE_PROMPT = (
     "Русская речь с пунктуацией; имена и термины пишутся так же, как в оригинале."
 )
 # Оставлено для совместимости: старый код мог читать ASR_PROMPT напрямую.
-ASR_PROMPT = os.environ.get("VERTCUT_WHISPER_PROMPT", BASE_PROMPT)
+ASR_PROMPT = get_env("WHISPER_PROMPT", BASE_PROMPT)
 
 
 class TranscriptionError(Exception):
@@ -83,7 +84,7 @@ class TranscriptionError(Exception):
 
 def _env_int(name: str, default: int, low: int, high: int) -> int:
     try:
-        value = int(os.environ.get(name, str(default)))
+        value = int(get_env(name.removeprefix("VERTCUT_"), str(default)))
     except (TypeError, ValueError):
         value = default
     return max(low, min(high, value))
@@ -91,7 +92,7 @@ def _env_int(name: str, default: int, low: int, high: int) -> int:
 
 def _env_float(name: str, default: float, low: float, high: float) -> float:
     try:
-        value = float(os.environ.get(name, str(default)))
+        value = float(get_env(name.removeprefix("VERTCUT_"), str(default)))
     except (TypeError, ValueError):
         value = default
     return max(low, min(high, value))
@@ -116,17 +117,17 @@ def asr_config(profile: str = "", model: str = "") -> Dict[str, Any]:
     key = key if key in ASR_PROFILES else ""
     preset = ASR_PROFILES.get(key) or {}
 
-    env_model = str(os.environ.get("VERTCUT_WHISPER") or "").strip()
+    env_model = str(get_env("WHISPER") or "").strip()
     candidate = (env_model or model or preset.get("model")
                  or app_settings.whisper_model() or WHISPER_MODEL or "small")
     chosen = app_settings.normalize_whisper_model(candidate) or "small"
 
     terms = app_settings.asr_terms_list()
-    prompt = (os.environ.get("VERTCUT_WHISPER_PROMPT")
+    prompt = (get_env("WHISPER_PROMPT")
               or (BASE_PROMPT + _terms_prompt(terms)))
 
     temps = preset.get("temperatures") or [0.0, 0.2, 0.4, 0.6]
-    raw_temps = str(os.environ.get("VERTCUT_WHISPER_TEMPS") or "").strip()
+    raw_temps = str(get_env("WHISPER_TEMPS") or "").strip()
     if raw_temps:
         parsed = []
         for piece in raw_temps.split(","):
@@ -140,15 +141,15 @@ def asr_config(profile: str = "", model: str = "") -> Dict[str, Any]:
     return {
         "profile": key,
         "model": chosen,
-        "beam": _env_int("VERTCUT_WHISPER_BEAM", int(preset.get("beam") or 5), 1, 10),
-        "best_of": _env_int("VERTCUT_WHISPER_BEST_OF",
+        "beam": _env_int("WHISPER_BEAM", int(preset.get("beam") or 5), 1, 10),
+        "best_of": _env_int("WHISPER_BEST_OF",
                             int(preset.get("best_of") or preset.get("beam") or 5), 1, 10),
         "temperatures": temps,
-        "recheck": _env_int("VERTCUT_WHISPER_RECHECK", int(preset.get("recheck", 8)), 0, 50),
-        "batch": _env_int("VERTCUT_WHISPER_BATCH_SIZE", int(preset.get("batch") or 8), 1, 64),
-        "batch_min": _env_float("VERTCUT_WHISPER_BATCH_MIN",
+        "recheck": _env_int("WHISPER_RECHECK", int(preset.get("recheck", 8)), 0, 50),
+        "batch": _env_int("WHISPER_BATCH_SIZE", int(preset.get("batch") or 8), 1, 64),
+        "batch_min": _env_float("WHISPER_BATCH_MIN",
                                 float(preset.get("batch_min") or 60), 0.0, 3600.0),
-        "weak_logprob": _env_float("VERTCUT_WHISPER_WEAK_LOGP", -0.62, -5.0, 0.0),
+        "weak_logprob": _env_float("WHISPER_WEAK_LOGP", -0.62, -5.0, 0.0),
         "prompt": prompt[:600],
         "terms": terms,
     }
@@ -934,11 +935,11 @@ def _transcribe_impl(media: Path, workdir: Path, language: Optional[str],
 
     # Чистим звук: убираем низкочастотный гул и шипение, выравниваем громкость.
     wav = utils.extract_asr_audio(media, workdir / "audio16k.wav", audio_track=audio_track)
-    chunk_seconds = _env_int("VERTCUT_WHISPER_CHUNK", 600, 120, 3600)
-    trigger = max(chunk_seconds, _env_int("VERTCUT_WHISPER_CHUNK_MIN", 1800, 120, 7200))
+    chunk_seconds = _env_int("WHISPER_CHUNK", 600, 120, 3600)
+    trigger = max(chunk_seconds, _env_int("WHISPER_CHUNK_MIN", 1800, 120, 7200))
     long_audio = duration > trigger
     batched = (duration >= float(config["batch_min"])
-               and os.environ.get("VERTCUT_WHISPER_BATCH", "1").strip()
+               and get_env("WHISPER_BATCH", "1").strip()
                not in ("0", "false", "no", "off"))
     model_obj = _get_model(long_audio=long_audio, config=config)
     spans: List[tuple[Path, float, float]] = [(wav, 0.0, duration)]

@@ -15,7 +15,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .config import (ADHD_SPLIT_BACKEND_MAX, ADHD_SPLIT_BACKEND_MIN,
                      ADHD_SPLIT_UI_MAX, ADHD_SPLIT_UI_MIN,
-                     ffmpeg, ffmpeg_capabilities)
+                     ffmpeg, ffmpeg_capabilities, get_env)
 from . import custom_fonts, platforms
 from .errors import Cancelled
 from .reframe import crop_expressions
@@ -265,7 +265,7 @@ def hw_encoder() -> Optional[str]:
     """
     if "value" in _HW_CACHE:
         return _HW_CACHE["value"]
-    if os.environ.get("VERTCUT_HW_ENCODE", "auto").strip().lower() in ("0", "false", "no", "off"):
+    if get_env("HW_ENCODE", "auto").strip().lower() in ("0", "false", "no", "off"):
         _HW_CACHE["value"] = None
         return None
     preferred = {"darwin": ["h264_videotoolbox"], "win32": ["h264_nvenc", "h264_qsv"],
@@ -319,7 +319,7 @@ def hw_decode() -> Optional[str]:
     """Аппаратный декодер основного видео (CUDA); кэшируется как hw_encoder()."""
     if "value" in _HW_DECODE_CACHE:
         return _HW_DECODE_CACHE["value"]
-    if os.environ.get("VERTCUT_HW_DECODE", "auto").strip().lower() in ("0", "false", "no", "off"):
+    if get_env("HW_DECODE", "auto").strip().lower() in ("0", "false", "no", "off"):
         _HW_DECODE_CACHE["value"] = None
         return None
     try:
@@ -466,7 +466,7 @@ def _run_ffmpeg(cmd: List[str], duration: float,
     """
     if stall is None:
         try:
-            stall = float(os.environ.get("VERTCUT_RENDER_STALL", DEFAULT_RENDER_STALL))
+            stall = float(get_env("RENDER_STALL", DEFAULT_RENDER_STALL))
         except ValueError:
             stall = DEFAULT_RENDER_STALL
     stall = max(1.0, float(stall))

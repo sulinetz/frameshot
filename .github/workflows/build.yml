@@ -51,9 +51,9 @@ jobs:
       - name: Smoke test (headless HTTP)
         shell: pwsh
         run: |
-          $env:VERTCUT_HEADLESS = "1"
-          $env:VERTCUT_DATA = "$env:RUNNER_TEMP\vc-smoke"
-          $env:VERTCUT_PORT = "8799"
+          $env:FRAMESHOT_HEADLESS = "1"
+          $env:FRAMESHOT_DATA = "$env:RUNNER_TEMP\vc-smoke"
+          $env:FRAMESHOT_PORT = "8799"
           $proc = Start-Process -FilePath "dist\FrameShot\FrameShot.exe" -PassThru
           $ok = $false
           for ($i = 0; $i -lt 80; $i++) {
@@ -64,7 +64,7 @@ jobs:
             } catch { }
           }
           if (-not $ok) {
-            if (Test-Path "$env:VERTCUT_DATA\app.log") { Get-Content "$env:VERTCUT_DATA\app.log" }
+            if (Test-Path "$env:FRAMESHOT_DATA\app.log") { Get-Content "$env:FRAMESHOT_DATA\app.log" }
             throw "Приложение не ответило на /api/health"
           }
           Stop-Process -Id $proc.Id -Force

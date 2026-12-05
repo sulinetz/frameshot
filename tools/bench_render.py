@@ -36,7 +36,9 @@ def make_source(path: Path, seconds: int) -> None:
 
 
 def run_one(src: Path, out: Path, seconds: int, mode: str) -> dict:
-    os.environ["VERTCUT_HW_ENCODE"] = "0" if mode == "cpu" else "auto"
+    value = "0" if mode == "cpu" else "auto"
+    os.environ["FRAMESHOT_HW_ENCODE"] = value
+    os.environ["VERTCUT_HW_ENCODE"] = value
     render._HW_CACHE.clear()
     started = time.perf_counter()
     result = render.render_clip(

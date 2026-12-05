@@ -1,6 +1,7 @@
 """Конфигурация и общие пути приложения."""
 from __future__ import annotations
 
+import logging
 import os
 import re
 import shutil
@@ -13,18 +14,41 @@ WEB_DIR = ROOT / "web"
 ASSETS_DIR = ROOT / "assets"
 FONTS_DIR = ASSETS_DIR / "fonts"
 
-DATA_DIR = Path(os.environ.get("VERTCUT_DATA", ROOT / "data")).resolve()
+_log = logging.getLogger(__name__)
+_ENV_FALLBACK_WARNED: set[str] = set()
+
+
+def get_env(suffix: str, default: str = "") -> str:
+    """Значение переменной FrameShot с обратной совместимостью VERTCUT.
+
+    Приоритет: ``FRAMESHOT_<SUFFIX>`` → ``VERTCUT_<SUFFIX>`` → ``default``.
+    При использовании старой переменной один раз пишем предупреждение.
+    """
+    name = str(suffix).strip().upper()
+    value = os.environ.get(f"FRAMESHOT_{name}")
+    if value is not None and value.strip():
+        return value
+    legacy = os.environ.get(f"VERTCUT_{name}")
+    if legacy is not None and legacy.strip():
+        if name not in _ENV_FALLBACK_WARNED:
+            _ENV_FALLBACK_WARNED.add(name)
+            _log.warning("VERTCUT_%s устарела; используйте FRAMESHOT_%s", name, name)
+        return legacy
+    return default
+
+
+DATA_DIR = Path(get_env("DATA", str(ROOT / "data"))).resolve()
 
 
 def resolve_projects_dir(data_dir: Path) -> Path:
     """Папка с тяжёлыми проектами: можно вынести на другой диск.
 
-    Приоритет: `VERTCUT_PROJECTS` / `VERTCUT_PROJECTS_DIR` → файл
-    `projects_dir.txt` в папке данных → `<данные>/projects`. Файл нужен для
-    собранного приложения: его не запускают из консоли с переменными.
+    Приоритет: `FRAMESHOT_PROJECTS` / `FRAMESHOT_PROJECTS_DIR` (и старые
+    `VERTCUT_*`) → файл `projects_dir.txt` в папке данных →
+    `<данные>/projects`. Файл нужен для собранного приложения: его не
+    запускают из консоли с переменными.
     """
-    raw = (os.environ.get("VERTCUT_PROJECTS")
-           or os.environ.get("VERTCUT_PROJECTS_DIR") or "").strip()
+    raw = (get_env("PROJECTS") or get_env("PROJECTS_DIR") or "").strip()
     if not raw:
         marker = data_dir / "projects_dir.txt"
         try:
@@ -45,7 +69,7 @@ DB_PATH = DATA_DIR / "vertcut.db"
 
 # Временные файлы больших загрузок и ffmpeg держим рядом с проектами, а не
 # на системном диске. Иначе 20-гигабайтный файл сначала целиком ложится в TMP.
-TEMP_DIR = Path(os.environ.get("VERTCUT_TEMP", PROJECTS_DIR.parent / "temp")).resolve()
+TEMP_DIR = Path(get_env("TEMP", str(PROJECTS_DIR.parent / "temp"))).resolve()
 
 PROJECTS_DIR.mkdir(parents=True, exist_ok=True)
 MODELS_DIR.mkdir(parents=True, exist_ok=True)
@@ -60,16 +84,15 @@ except Exception:  # noqa: BLE001
     pass
 
 # Размер модели Whisper: tiny / base / small / medium / large-v3
-WHISPER_MODEL = os.environ.get("VERTCUT_WHISPER", "small")
-WHISPER_LOCAL_DIR = os.environ.get("VERTCUT_WHISPER_DIR", "")
-WHISPER_DEVICE = os.environ.get("VERTCUT_DEVICE", "auto")
+WHISPER_MODEL = get_env("WHISPER", "small")
+WHISPER_LOCAL_DIR = get_env("WHISPER_DIR", "")
+WHISPER_DEVICE = get_env("DEVICE", "auto")
 # CPU: int8 — самый быстрый вариант без видеокарты.
-WHISPER_COMPUTE = os.environ.get("VERTCUT_COMPUTE", "int8")
-# GPU: float16 по умолчанию. Явный VERTCUT_COMPUTE имеет приоритет.
-WHISPER_CUDA_COMPUTE = os.environ.get(
-    "VERTCUT_CUDA_COMPUTE", os.environ.get("VERTCUT_COMPUTE") or "float16")
+WHISPER_COMPUTE = get_env("COMPUTE", "int8")
+# GPU: float16 по умолчанию. Явный FRAMESHOT_COMPUTE имеет приоритет.
+WHISPER_CUDA_COMPUTE = get_env("CUDA_COMPUTE", get_env("COMPUTE") or "float16")
 
-MAX_WORKERS = int(os.environ.get("VERTCUT_WORKERS", "1"))
+MAX_WORKERS = int(get_env("WORKERS", "1"))
 
 # СДВГ-композиция: доля верхней области (основное видео).
 # Интерфейс предлагает 40–85%, бэкенд принимает 25% — чтобы старые клипы
@@ -88,7 +111,7 @@ def ffmpeg() -> str:
     global _ffmpeg_cache
     if _ffmpeg_cache:
         return _ffmpeg_cache
-    env = os.environ.get("VERTCUT_FFMPEG")
+    env = get_env("FFMPEG")
     if env and Path(env).exists():
         _ffmpeg_cache = env
         return env

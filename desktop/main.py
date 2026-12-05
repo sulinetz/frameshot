@@ -23,6 +23,23 @@ from typing import Any, Dict
 
 APP_NAME = "FrameShot"
 
+
+def _env(name: str, default: str = "") -> str:
+    """Переменная FrameShot с fallback на старое имя VERTCUT.
+
+    Читаем до импорта ``vertcut.config``, поэтому не используем ``get_env``:
+    иначе DATA_DIR зафиксируется раньше, чем setup_paths выставит папку данных.
+    """
+    return (os.environ.get(f"FRAMESHOT_{name}")
+            or os.environ.get(f"VERTCUT_{name}") or default)
+
+
+def _set_env(name: str, value: str) -> None:
+    """Пишем новое и старое имя: старые сборки и внешние скрипты не ломаются."""
+    os.environ[f"FRAMESHOT_{name}"] = value
+    os.environ[f"VERTCUT_{name}"] = value
+
+
 # при запуске из исходников (python desktop/main.py) пакет vertcut лежит рядом
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(_PROJECT_ROOT) not in sys.path:
@@ -104,7 +121,7 @@ class DesktopApi:
 
     @staticmethod
     def _ask_enabled() -> bool:
-        return os.environ.get("VERTCUT_ASK_SAVE", "1") != "0"
+        return _env("ASK_SAVE", "1") != "0"
 
     def _ask_target(self, suggested: str):
         """Диалог «Сохранить как»: сразу в системной папке «Загрузки».
@@ -174,7 +191,7 @@ class DesktopApi:
         ready = [c for c in db.list_clips(clip["project_id"]) if c["status"] == "ready"]
         name = next((name for c, name in utils.named_exports(ready, order) if c["id"] == clip_id), None)
         name = name or f"{utils.safe_filename(clip.get('title') or 'clip')}.mp4"
-        # VERTCUT_ASK_SAVE=0 — сохранять молча в Загрузки/FrameShot (пакетный экспорт).
+        # FRAMESHOT_ASK_SAVE=0 — сохранять молча в Загрузки/FrameShot (пакетный экспорт).
         target = self._ask_target(name) if self._ask_enabled() else "unavailable"
         if target is None:
             return {"ok": False, "cancelled": True}
@@ -335,7 +352,7 @@ class DesktopApi:
 
 
 def default_data_dir() -> Path:
-    env = os.environ.get("VERTCUT_DATA")
+    env = _env("DATA")
     if env:
         return Path(env).expanduser().resolve()
     if IS_WINDOWS:
@@ -448,8 +465,8 @@ def start_pot_provider(data_dir: Path, vendor: Path, log) -> "subprocess.Popen |
             try:
                 with urllib.request.urlopen(f"http://127.0.0.1:{port}/ping", timeout=1) as resp:
                     if resp.status == 200:
-                        os.environ["VERTCUT_POT_URL"] = f"http://127.0.0.1:{port}"
-                        os.environ["VERTCUT_NODE"] = str(node)
+                        _set_env("POT_URL", f"http://127.0.0.1:{port}")
+                        _set_env("NODE", str(node))
                         print(f"POT provider: http://127.0.0.1:{port}", flush=True)
                         return proc
             except Exception:
@@ -463,7 +480,7 @@ def start_pot_provider(data_dir: Path, vendor: Path, log) -> "subprocess.Popen |
 
 def setup_paths(data_dir: Path) -> None:
     data_dir.mkdir(parents=True, exist_ok=True)
-    os.environ["VERTCUT_DATA"] = str(data_dir)
+    _set_env("DATA", str(data_dir))
     os.environ.setdefault("XDG_CACHE_HOME", str(data_dir / "cache"))
     if getattr(sys, "frozen", False):
         bundle = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
@@ -471,7 +488,7 @@ def setup_paths(data_dir: Path) -> None:
             sys.path.insert(0, str(bundle))
         bundled_model = bundle / "models" / "whisper-small"
         if (bundled_model / "model.bin").is_file():
-            os.environ["VERTCUT_WHISPER_DIR"] = str(bundled_model)
+            _set_env("WHISPER_DIR", str(bundled_model))
 
 
 def _acquire_instance_lock(data_dir: Path):
@@ -549,7 +566,7 @@ def main() -> None:
 
         from vertcut.main import app as fastapi_app
 
-        port = int(os.environ.get("VERTCUT_PORT") or free_port())
+        port = int(_env("PORT") or free_port())
         config = uvicorn.Config(
             fastapi_app,
             host="127.0.0.1",
@@ -568,7 +585,7 @@ def main() -> None:
         print(f"server: http://127.0.0.1:{port}", flush=True)
         url = f"http://127.0.0.1:{port}/"
 
-        if os.environ.get("VERTCUT_HEADLESS"):
+        if _env("HEADLESS"):
             print("headless mode", flush=True)
             while True:
                 time.sleep(1)
@@ -589,7 +606,7 @@ def main() -> None:
             window.events.closing += shutdown
         except Exception:
             pass
-        auto_close = os.environ.get("VERTCUT_AUTOCLOSE")
+        auto_close = _env("AUTOCLOSE")
         if auto_close:
             threading.Timer(float(auto_close), window.destroy).start()
         # private_mode=True стирает localStorage при каждом запуске: тема,

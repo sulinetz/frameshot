@@ -7,7 +7,8 @@
 
 Что уходит наружу: только `GET /releases/latest` с User-Agent `FrameShot/<версия>`.
 Ни видео, ни пути, ни настройки не отправляются. Отключается переменной
-`VERTCUT_UPDATE_CHECK=0` или через `POST /api/update/settings`.
+`FRAMESHOT_UPDATE_CHECK=0` (старая `VERTCUT_UPDATE_CHECK` тоже работает)
+или через `POST /api/update/settings`.
 """
 from __future__ import annotations
 
@@ -26,21 +27,21 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 from ._version import __version__
-from .config import DATA_DIR
+from .config import DATA_DIR, get_env
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 
 STATE_FILE = DATA_DIR / "update.json"
-DEFAULT_API = os.environ.get(
-    "VERTCUT_UPDATE_URL",
+DEFAULT_API = get_env(
+    "UPDATE_URL",
     "https://api.github.com/repos/sulinetz/frameshot/releases/latest",
 ).strip()
-RELEASES_PAGE = os.environ.get(
-    "VERTCUT_RELEASES_PAGE",
+RELEASES_PAGE = get_env(
+    "RELEASES_PAGE",
     "https://github.com/sulinetz/frameshot/releases/latest",
 ).strip()
 # Проверяем не чаще, чем раз в 6 часов; форс-запрос — по кнопке.
-TTL_SECONDS = float(os.environ.get("VERTCUT_UPDATE_TTL", str(6 * 3600)))
+TTL_SECONDS = float(get_env("UPDATE_TTL", str(6 * 3600)))
 TIMEOUT_SECONDS = 5.0
 
 _CHECKING = threading.Lock()
@@ -51,7 +52,7 @@ _VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+.*)?$"
 def _env_enabled() -> bool:
     if not DEFAULT_API:
         return False
-    return os.environ.get("VERTCUT_UPDATE_CHECK", "1").strip().lower() not in (
+    return get_env("UPDATE_CHECK", "1").strip().lower() not in (
         "0", "false", "no", "off")
 
 

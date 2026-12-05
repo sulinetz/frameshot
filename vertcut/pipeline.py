@@ -14,7 +14,7 @@ from typing import Any, Callable, Dict, List, Optional
 from . import (ads, analyze, app_settings, composition, db, downloader, platforms,
                reframe, render, semantic, subtitles, timeline, transcribe, utils)
 from .errors import Cancelled
-from .config import PROJECTS_DIR
+from .config import PROJECTS_DIR, get_env
 
 DEFAULT_OPTIONS: Dict[str, Any] = {
     "count": 0,
@@ -1367,7 +1367,7 @@ def _render_workers() -> int:
     При аппаратном кодировании держим 1–2 потока (узкое место — сессии NVENC
     и декодер), на CPU — до 3 потоков по ~3 ядра на ffmpeg.
     """
-    raw = os.environ.get("VERTCUT_RENDER_WORKERS")
+    raw = get_env("RENDER_WORKERS")
     if raw:
         try:
             return max(1, min(8, int(raw)))

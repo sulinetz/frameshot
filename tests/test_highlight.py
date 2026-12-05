@@ -163,6 +163,58 @@ class HighlightTest(unittest.TestCase):
         self.assertEqual(len(scenes), 1)
         self.assertEqual(scenes[0]["title"], "Экшен 1")
 
+    def test_highlight_dynamics_with_context_and_multichunk_transcript(self):
+        import json
+        import re
+
+        # Длинный транскрипт (~800 сек), как у полнометражного фильма.
+        segments = []
+        for i in range(40):
+            text = (f"Сцена {i}: герой обсуждает важное событие, "
+                    "принимает трудное решение и двигает сюжет дальше.")
+            start = i * 20.0
+            end = start + 18.0
+            words = [{"word": w, "start": start + j * 1.2,
+                      "end": start + j * 1.2 + 1.0}
+                     for j, w in enumerate(text.split())]
+            segments.append({"start": start, "end": end, "text": text, "words": words})
+        duration = 40 * 20.0
+
+        prompts: list[str] = []
+
+        def fake_chat(provider, messages):
+            user = messages[-1]["content"]
+            prompts.append(user)
+            indexes = [int(m) for m in re.findall(r"^\[(\d+)\]", user, flags=re.M)]
+            first = indexes[0]
+            second = indexes[1] if len(indexes) > 1 else first
+            return json.dumps([{
+                "from": first, "to": second, "score": 0.7,
+                "title": f"Сцена {first}", "why": "важный поворот",
+            }]), {}
+
+        ctx = "Интерстеллар: команда ищет новый дом для человечества"
+        # Громкость выше mean_db, чтобы loud гарантированно был > 0.
+        curve = [-10.0] * int(duration / 0.25)
+        with mock.patch.object(semantic.app_settings, "api_key", return_value="sk-test"), \
+             mock.patch.dict(semantic.PROVIDERS["deepseek"], {"budget_chars": 400}), \
+             mock.patch.object(semantic, "_chat", side_effect=fake_chat), \
+             mock.patch.object(semantic.analyze, "energy_curve", return_value=(curve, -25.0)):
+            scenes = semantic.find_highlight_scenes(
+                segments, Path("dummy.mp4"), duration,
+                opts={"picker": "deepseek", "highlight_target_min": 3,
+                      "highlight_use_dynamics": True, "llm_context": ctx},
+            )
+
+        self.assertGreaterEqual(len(scenes), 1)
+        self.assertEqual([s["start"] for s in scenes],
+                         sorted(s["start"] for s in scenes))
+        # Транскрипт разбит на несколько чанков, контекст попал в каждый промпт.
+        self.assertGreater(len(prompts), 1)
+        self.assertTrue(all(ctx in prompt for prompt in prompts))
+        # Динамика применилась: score вырос относительно базового 0.7.
+        self.assertGreater(max(s["score"] for s in scenes), 0.7)
+
 
 if __name__ == "__main__":
     unittest.main()

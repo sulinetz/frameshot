@@ -26,7 +26,12 @@ DEFAULT_MODELS = {
     "gemini": "gemini-flash-latest",
     "openrouter": "deepseek/deepseek-chat",
     "polza": "deepseek/deepseek-chat",
+    # У локального сервера имя модели зависит от того, что скачано,
+    # поэтому пустое значение означает «провайдер ещё не настроен».
+    "local_llm": "",
 }
+
+DEFAULT_LOCAL_LLM_BASE_URL = "http://127.0.0.1:11434/v1"
 
 WHISPER_MODELS = ["tiny", "base", "small", "medium", "large-v3", "large-v3-turbo"]
 
@@ -48,6 +53,8 @@ MODEL_CHOICES = {
                    "openai/gpt-4o-mini", "anthropic/claude-3.5-sonnet"],
     "polza": ["deepseek/deepseek-chat", "google/gemini-2.5-flash",
               "openai/gpt-4o-mini", "deepseek/deepseek-v3.2"],
+    # Список заполняется после проверки локального сервера.
+    "local_llm": [],
 }
 
 _ENV_KEYS = {
@@ -55,6 +62,8 @@ _ENV_KEYS = {
     "gemini": ("GEMINI_API_KEY", "GOOGLE_API_KEY"),
     "openrouter": ("OPENROUTER_API_KEY",),
     "polza": ("POLZA_API_KEY", "POLZA_AI_API_KEY"),
+    "local_llm": ("FRAMESHOT_LOCAL_LLM_API_KEY", "VERTCUT_LOCAL_LLM_API_KEY",
+                  "LOCAL_LLM_API_KEY"),
 }
 
 _PROVIDERS = tuple(DEFAULT_MODELS)
@@ -68,6 +77,9 @@ DEFAULTS: Dict[str, Any] = {
     "openrouter_model": DEFAULT_MODELS["openrouter"],
     "polza_key": "",
     "polza_model": DEFAULT_MODELS["polza"],
+    "local_llm_key": "",
+    "local_llm_model": DEFAULT_MODELS["local_llm"],
+    "local_llm_base_url": DEFAULT_LOCAL_LLM_BASE_URL,
     "whisper_model": "small",
     "asr_terms": "",
     "proxy": "",
@@ -117,10 +129,13 @@ def save(patch: Dict[str, Any]) -> Dict[str, Any]:
     with _LOCK:
         data = _read()
         model_keys = tuple(f"{p}_model" for p in _PROVIDERS)
-        for key in (*model_keys, "whisper_model", "asr_terms", "proxy", "tg_chat_id"):
+        for key in (*model_keys, "local_llm_base_url", "whisper_model",
+                    "asr_terms", "proxy", "tg_chat_id"):
             value = patch.get(key)
             if isinstance(value, str):
-                data[key] = value.strip()[:2000 if key == "asr_terms" else 300]
+                limit = 2000 if key == "asr_terms" else (
+                    500 if key == "local_llm_base_url" else 300)
+                data[key] = value.strip()[:limit]
         if isinstance(patch.get("tg_bot_token"), str) and patch["tg_bot_token"].strip():
             data["tg_bot_token"] = patch["tg_bot_token"].strip()[:200]
         if patch.get("clear_tg_bot_token"):
@@ -133,7 +148,11 @@ def save(patch: Dict[str, Any]) -> Dict[str, Any]:
                     data[f"{prov}_key"] = value[:400]
             if patch.get(f"clear_{prov}_key"):
                 data[f"{prov}_key"] = ""
-            if not data.get(f"{prov}_model"):
+            if prov == "local_llm":
+                # Имя локальной модели пользователь выбирает сам: пустое
+                # значение означает «ещё не настроено», а не ошибку.
+                data[f"{prov}_model"] = str(data.get(f"{prov}_model") or "").strip()[:300]
+            elif not data.get(f"{prov}_model"):
                 data[f"{prov}_model"] = DEFAULT_MODELS[prov]
         data["whisper_model"] = normalize_whisper_model(data.get("whisper_model")) or "small"
         _write(data)
@@ -160,10 +179,15 @@ def public() -> Dict[str, Any]:
         "tg_chat_id": data["tg_chat_id"],
         "tg_bot_token_set": bool(data.get("tg_bot_token")),
         "tg_bot_token_hint": _mask(data.get("tg_bot_token") or ""),
+        "local_llm_base_url": (data.get("local_llm_base_url")
+                               or DEFAULT_LOCAL_LLM_BASE_URL),
     }
     for prov in _PROVIDERS:
         key_val = data.get(f"{prov}_key") or ""
-        out[f"{prov}_model"] = data.get(f"{prov}_model") or DEFAULT_MODELS[prov]
+        out[f"{prov}_model"] = (str(data.get(f"{prov}_model") or "")
+                                if prov == "local_llm"
+                                else (data.get(f"{prov}_model")
+                                      or DEFAULT_MODELS[prov]))
         out[f"{prov}_key_set"] = bool(key_val)
         out[f"{prov}_key_hint"] = _mask(key_val)
     return out
@@ -216,12 +240,20 @@ def model_for(provider: str) -> str:
     return str(load().get(f"{provider}_model") or DEFAULT_MODELS.get(provider, ""))
 
 
+def local_llm_base_url() -> str:
+    return str(load().get("local_llm_base_url") or DEFAULT_LOCAL_LLM_BASE_URL)
+
+
 def proxy_for(provider: str) -> Optional[str]:
     """Прокси для запросов к провайдеру.
 
     None — системный прокси (Windows/переменные окружения), "" — напрямую,
     строка — явный адрес. Старое значение none/off/direct означает «напрямую».
     """
+    if provider == "local_llm":
+        # Локальный сервер почти всегда на 127.0.0.1: системный прокси только
+        # мешает, а явный прокси для него бессмысленен.
+        return ""
     with _LOCK:
         value = str(_read().get("proxy") or "").strip()
     if not value:

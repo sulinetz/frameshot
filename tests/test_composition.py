@@ -22,6 +22,18 @@ class SchemaCoverageTest(unittest.TestCase):
             self.assertEqual(composition.SPEC[key].default,
                              pipeline.DEFAULT_OPTIONS[key], key)
 
+    def test_picker_is_project_only_and_accepts_local_llm(self):
+        data = composition.schema()
+        picker = next(item for item in data["settings"] if item["key"] == "picker")
+        self.assertEqual(picker["type"], "choice")
+        self.assertEqual(picker["default"], "local")
+        self.assertIn("local_llm", picker["choices"])
+        self.assertNotIn("picker", pipeline.CLIP_SETTING_KEYS)
+        self.assertNotIn("picker", composition.EDITABLE)
+        self.assertEqual(pipeline.normalize_options({"picker": "local_llm"})["picker"],
+                         "local_llm")
+        self.assertEqual(composition.clamp_strict("picker", "local_llm"), "local_llm")
+
     def test_schema_describes_every_setting(self):
         data = composition.schema()
         keys = [item["key"] for item in data["settings"]]

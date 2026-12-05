@@ -18,7 +18,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from . import _brand, platforms, render, subtitles
+from . import _brand, platforms, render, semantic, subtitles
 from . import timeline
 
 # Порядок слоёв снизу вверх. У звуковых слоёв z нет: они смешиваются, а не
@@ -129,6 +129,12 @@ SPEC: Dict[str, Setting] = {s.key: s for s in (
     _s("layout", "choice", "main", "", "Раскладка",
        "СДВГ-композиция делит кадр на верхнее видео и нижний ролик.",
        choices=("", *render.STREAM_LAYOUTS, "adhd")),
+    # Не клиповая настройка: выбор нейросети хранится в проекте, но не
+    # участвует в рендере и не попадает в CLIP_SETTING_KEYS.
+    _s("picker", "choice", "main", "local", "Выбор моментов",
+       "Локальные эвристики бесплатны; auto перебирает подключённые облака, "
+       "local_llm — Ollama или LM Studio на вашем компьютере.",
+       choices=tuple(semantic.PICKERS), clip=False),
     _s("look", "choice", "main", "none", "Цветовой пресет",
        "Мягкая цветокоррекция кадра без изменения геометрии.",
        choices=("none", "warm", "cool", "contrast", "cinematic", "soft")),

@@ -13,7 +13,7 @@
 Запуск без окна (для проверки):
 
 ```bash
-VERTCUT_HEADLESS=1 VERTCUT_DATA=/tmp/vertcut dist/FrameShot.app/Contents/MacOS/FrameShot
+FRAMESHOT_HEADLESS=1 FRAMESHOT_DATA=/tmp/frameshot dist/FrameShot.app/Contents/MacOS/FrameShot
 ```
 
 Лог: `~/Library/Application Support/FrameShot/app.log`.

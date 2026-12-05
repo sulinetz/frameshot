@@ -11,9 +11,11 @@ Whisper. Границы затем прилипают к тишине, как в
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import os
 import re
+import socket
 import time
 import urllib.error
 import urllib.parse
@@ -22,10 +24,16 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import analyze, app_settings
+from .config import get_env
 
 PROMPT_VERSION = 5
-REQUEST_TIMEOUT = float(os.environ.get("VERTCUT_LLM_TIMEOUT", "90"))
-DEBUG = bool(os.environ.get("VERTCUT_LLM_DEBUG"))
+REQUEST_TIMEOUT = float(get_env("LLM_TIMEOUT", "90"))
+DEBUG = bool(get_env("LLM_DEBUG"))
+# Локальные Ollama/LM Studio держат соединение дольше облачных API:
+# отдельно ждём подключение и отдельно — ответ модели.
+LOCAL_CONNECT_TIMEOUT = 5.0
+LOCAL_READ_TIMEOUT = 120.0
+LOCAL_MODELS_TIMEOUT = 4.0
 
 # Метки настроения и типы контента живут в `analyze`, чтобы локальный отбор и
 # нейросетевой фильтровали по одним и тем же ключам.
@@ -75,9 +83,18 @@ PROVIDERS: Dict[str, Dict[str, Any]] = {
         "budget_chars": 120_000,
         "models_url": "https://polza.ai/api/v1/models",
     },
+    "local_llm": {
+        # URL собирается из local_llm_base_url в настройках.
+        "url": "",
+        "models_url": "",
+        "label": "Локальная LLM (Ollama / LM Studio)",
+        # 28k символов — с запасом под дефолтный контекст Ollama/LM Studio
+        # на длинных русских транскриптах.
+        "budget_chars": 28_000,
+    },
 }
 
-PICKERS = ("local", "auto", "openrouter", "polza", "deepseek", "gemini")
+PICKERS = ("local", "local_llm", "auto", "openrouter", "polza", "deepseek", "gemini")
 
 SYSTEM_PROMPT = """Ты — редактор вирусных вертикальных видео (Shorts, TikTok, Reels).
 Тебе дают расшифровку речи с номерами предложений и таймкодами.
@@ -176,6 +193,94 @@ def _http_message(status: int, body: str) -> str:
     return hint + (f" [{status}] {tail}" if tail else f" [{status}]")
 
 
+def normalize_base_url(value: str) -> str:
+    """Приводит адрес Ollama/LM Studio к базе OpenAI API.
+
+    ``127.0.0.1:11434`` → ``http://127.0.0.1:11434/v1``;
+    ``http://host:1234/v1/`` → ``http://host:1234/v1``.
+    """
+    text = str(value or "").strip()
+    if not text:
+        text = app_settings.DEFAULT_LOCAL_LLM_BASE_URL
+    if "://" not in text:
+        text = "http://" + text
+    parts = urllib.parse.urlsplit(text)
+    scheme = (parts.scheme or "").lower()
+    if scheme not in ("http", "https") or not parts.netloc:
+        raise LLMError("Адрес локального сервера должен начинаться с http:// или https://")
+    path = (parts.path or "").rstrip("/")
+    if not path:
+        path = "/v1"
+    return urllib.parse.urlunsplit((scheme, parts.netloc, path, "", ""))
+
+
+def _local_error(exc: Exception) -> str:
+    text = str(exc).lower()
+    if (isinstance(exc, (ConnectionRefusedError, TimeoutError, socket.timeout))
+            or "refused" in text or "10061" in text):
+        return "Локальный сервер не отвечает. Запустите Ollama или LM Studio и проверьте адрес."
+    if isinstance(exc, socket.gaierror):
+        return f"Не удалось найти локальный сервер: {str(exc)[:200]}"
+    return f"Локальный сервер недоступен: {str(exc)[:200]}"
+
+
+def _local_request(url: str, payload: Optional[Dict[str, Any]] = None, key: str = "",
+                   connect_timeout: float = LOCAL_CONNECT_TIMEOUT,
+                   read_timeout: float = LOCAL_READ_TIMEOUT) -> Dict[str, Any]:
+    """HTTP-запрос к локальному серверу без системного прокси.
+
+    Подключение ограничено 5 секундами, чтение ответа — 120: генерация на
+    локальной модели может идти долго. HTTPS выбирается по схеме URL.
+    """
+    parts = urllib.parse.urlsplit(url)
+    scheme = (parts.scheme or "").lower()
+    if scheme not in ("http", "https") or not parts.hostname:
+        raise LLMError("Некорректный адрес локального сервера")
+    connection_cls = (http.client.HTTPSConnection if scheme == "https"
+                      else http.client.HTTPConnection)
+    conn = connection_cls(parts.hostname, parts.port, timeout=connect_timeout)
+    status = 0
+    raw = ""
+    try:
+        conn.connect()
+        if conn.sock is not None:
+            conn.sock.settimeout(read_timeout)
+        path = parts.path or "/"
+        if parts.query:
+            path += "?" + parts.query
+        headers = {"Accept": "application/json"}
+        body = None
+        if payload is not None:
+            body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            headers["Content-Type"] = "application/json"
+        if key:
+            headers["Authorization"] = f"Bearer {key}"
+        conn.request("POST" if payload is not None else "GET", path,
+                     body=body, headers=headers)
+        response = conn.getresponse()
+        status = response.status
+        raw = response.read().decode("utf-8", "replace")
+    except LLMError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise LLMError(_local_error(exc)) from exc
+    finally:
+        conn.close()
+    if status >= 400:
+        raise LLMError(_http_message(status, raw), status)
+    try:
+        parsed = json.loads(raw)
+    except Exception as exc:  # noqa: BLE001
+        raise LLMError("Локальный сервер вернул не JSON") from exc
+    if not isinstance(parsed, dict):
+        raise LLMError("Локальный сервер вернул неожиданный ответ")
+    return parsed
+
+
+def _post_json_local(url: str, payload: Dict[str, Any], key: str = "") -> Dict[str, Any]:
+    return _local_request(url, payload, key=key)
+
+
 def _proxy_handlers(proxy: Optional[str]):
     """None — системный прокси, "" — напрямую, строка — явный адрес."""
     if proxy is None:
@@ -261,6 +366,12 @@ def _parse_models(provider: str, payload: Dict[str, Any]) -> List[Dict[str, Any]
             if mid:
                 out.append({"id": mid, "name": str(item.get("name") or mid),
                             "context": int(item.get("context_length") or 0)})
+    elif provider == "local_llm":
+        for item in payload.get("data") or payload.get("models") or []:
+            mid = str(item.get("id") or item.get("model") or item.get("name") or "").strip()
+            if mid:
+                out.append({"id": mid, "name": str(item.get("name") or mid),
+                            "context": 0})
     elif provider == "gemini":
         for item in payload.get("models") or []:
             methods = item.get("supportedGenerationMethods") or []
@@ -290,12 +401,21 @@ def models_for(provider: str) -> List[Dict[str, Any]]:
     if cached and time.time() - cached[0] < MODELS_CACHE_SECONDS:
         return list(cached[1])
     key = app_settings.api_key(provider)
-    if provider not in ("openrouter", "polza") and not key:
-        raise LLMError("Сначала задайте ключ")
-    if provider == "gemini":
+    if provider == "local_llm":
+        base = normalize_base_url(app_settings.local_llm_base_url())
+        payload = _local_request(
+            f"{base}/models", key=key,
+            connect_timeout=LOCAL_MODELS_TIMEOUT,
+            read_timeout=LOCAL_MODELS_TIMEOUT,
+        )
+    elif provider == "gemini":
+        if not key:
+            raise LLMError("Сначала задайте ключ")
         url = f"{spec['models_url']}?key={urllib.parse.quote(key)}"
         payload = _get_json(url, proxy=app_settings.proxy_for(provider))
     else:
+        if provider not in ("openrouter", "polza") and not key:
+            raise LLMError("Сначала задайте ключ")
         payload = _get_json(spec["models_url"], key=key,
                             proxy=app_settings.proxy_for(provider))
     models = _parse_models(provider, payload)
@@ -311,9 +431,15 @@ def _chat(provider: str, messages: List[Dict[str, str]],
     if not spec:
         raise LLMError("Неизвестный провайдер")
     key = app_settings.api_key(provider)
-    if not key:
-        raise LLMError("Ключ не задан", 401)
-    model = app_settings.model_for(provider)
+    model = str(app_settings.model_for(provider) or "").strip()
+    if provider == "local_llm":
+        if not model:
+            raise LLMError("Выберите модель локальной LLM в настройках")
+        url = f"{normalize_base_url(app_settings.local_llm_base_url())}/chat/completions"
+    else:
+        if not key:
+            raise LLMError("Ключ не задан", 401)
+        url = spec["url"]
     payload: Dict[str, Any] = {
         "model": model,
         "messages": messages,
@@ -323,13 +449,19 @@ def _chat(provider: str, messages: List[Dict[str, str]],
     if json_mode:
         payload["response_format"] = {"type": "json_object"}
     proxy = app_settings.proxy_for(provider)
+
+    def send() -> Dict[str, Any]:
+        if provider == "local_llm":
+            return _post_json_local(url, payload, key)
+        return _post_json(url, payload, key, proxy)
+
     try:
-        result = _post_json(spec["url"], payload, key, proxy)
+        result = send()
     except LLMError as exc:
-        # Не все OpenAI-совместимые шлюзы знают response_format.
+        # Не все OpenAI-совместимые шлюзы и локальные модели знают response_format.
         if exc.status == 400 and "response_format" in payload:
             payload.pop("response_format", None)
-            result = _post_json(spec["url"], payload, key, proxy)
+            result = send()
         else:
             raise
     try:
@@ -345,6 +477,12 @@ def _chat(provider: str, messages: List[Dict[str, str]],
 
 def _extract_json(text: str) -> Any:
     raw = (text or "").strip()
+    # Reasoning-модели (Qwen3, DeepSeek-R1 и локальные сборки) кладут мысли
+    # в  thinking…</think>. Вырезаем их до поиска JSON и markdown-обёртки.
+    raw = re.sub(r"<think\b[^>]*>.*?</think>", "", raw,
+                 flags=re.DOTALL | re.IGNORECASE)
+    raw = re.sub(r"</?think\b[^>]*>", "", raw, flags=re.IGNORECASE)
+    raw = raw.strip()
     raw = re.sub(r"^```(?:json)?\s*", "", raw)
     raw = re.sub(r"\s*```$", "", raw)
     try:
@@ -519,10 +657,22 @@ def _cache_path(workdir: Optional[Path]) -> Optional[Path]:
     return Path(workdir) / "semantic_cache.json" if workdir else None
 
 
+def _model_identity(provider: str) -> str:
+    """Модель и адрес локального сервера — часть ключа кэша."""
+    model = app_settings.model_for(provider)
+    if provider != "local_llm":
+        return model
+    try:
+        base = normalize_base_url(app_settings.local_llm_base_url())
+    except LLMError:
+        base = str(app_settings.local_llm_base_url() or "")
+    return f"{base}|{model}"
+
+
 def _cache_key(provider: str, sents: List[Dict[str, Any]], duration: float,
                opts: Dict[str, Any]) -> str:
     digest = hashlib.sha256()
-    digest.update(f"v{PROMPT_VERSION}|{provider}|{app_settings.model_for(provider)}".encode())
+    digest.update(f"v{PROMPT_VERSION}|{provider}|{_model_identity(provider)}".encode())
     digest.update(f"|{round(duration)}|{opts.get('count')}|{opts.get('min_dur')}"
                   f"|{opts.get('max_dur')}|{opts.get('target_dur')}".encode())
     digest.update(("|" + ",".join(sorted(opts.get("mood_filter") or []))).encode())
@@ -656,7 +806,7 @@ def _calibrate(provider: str, sents: List[Dict[str, Any]],
                        reverse=True)[:CALIBRATE_LIMIT]
     digest = hashlib.sha256()
     digest.update(f"cal|v{PROMPT_VERSION}|{provider}"
-                  f"|{app_settings.model_for(provider)}".encode())
+                  f"|{_model_identity(provider)}".encode())
     for item in shortlist:
         digest.update(f"|{item['from']}-{item['to']}-{float(item.get('score') or 0):.3f}".encode())
         digest.update(("|" + ",".join(item.get("types") or [])).encode())
@@ -833,6 +983,15 @@ def _to_candidates(items: List[Dict[str, Any]], sents: List[Dict[str, Any]],
     return out
 
 
+def _provider_ready(provider: str) -> bool:
+    """Облачному провайдеру нужен ключ, локальному — выбранная модель."""
+    if provider not in PROVIDERS:
+        return False
+    if provider == "local_llm":
+        return bool(str(app_settings.model_for(provider) or "").strip())
+    return bool(app_settings.api_key(provider))
+
+
 def find_segments(segments: List[Dict[str, Any]], media: Path, duration: float,
                   opts: Optional[Dict[str, Any]] = None,
                   workdir: Optional[Path] = None,
@@ -843,7 +1002,8 @@ def find_segments(segments: List[Dict[str, Any]], media: Path, duration: float,
     picker = str(opts.get("picker") or "local")
     if picker == "local":
         return None
-    chain = ["openrouter", "polza", "deepseek", "gemini"] if picker == "auto" else [picker]
+    chain = (["openrouter", "polza", "deepseek", "gemini", "local_llm"]
+             if picker == "auto" else [picker])
     sents = analyze.build_sentences(segments)
     if len(sents) < 4 or duration < 5:
         return None
@@ -851,7 +1011,7 @@ def find_segments(segments: List[Dict[str, Any]], media: Path, duration: float,
     curve, mean_db = analyze.energy_curve(media, wav=wav)
     hop = 0.25
     for provider in chain:
-        if provider not in PROVIDERS or not app_settings.api_key(provider):
+        if not _provider_ready(provider):
             continue
         try:
             items = _ask(provider, sents, duration, opts, workdir)
@@ -899,7 +1059,7 @@ def _ask_highlight(provider: str, sents: List[Dict[str, Any]], duration: float,
                    target_sec: float, focus: str, workdir: Optional[Path],
                    llm_context: str = "") -> List[Dict[str, Any]]:
     digest = hashlib.sha256()
-    digest.update(f"hl_v1|{provider}|{app_settings.model_for(provider)}|{round(duration)}|{round(target_sec)}|{focus}|{llm_context}".encode("utf-8"))
+    digest.update(f"hl_v1|{provider}|{_model_identity(provider)}|{round(duration)}|{round(target_sec)}|{focus}|{llm_context}".encode("utf-8"))
     for sent in sents:
         digest.update(f"|{round(float(sent['start']), 2)}|{sent['text']}".encode("utf-8"))
     key = digest.hexdigest()
@@ -988,9 +1148,10 @@ def find_highlight_scenes(segments: List[Dict[str, Any]], media: Path, duration:
     candidates: List[Dict[str, Any]] = []
 
     if picker != "local" and len(sents) >= 4 and duration >= 10:
-        chain = ["deepseek", "openrouter", "polza", "gemini"] if picker == "auto" else [picker]
+        chain = (["deepseek", "openrouter", "polza", "gemini", "local_llm"]
+                 if picker == "auto" else [picker])
         for provider in chain:
-            if provider not in PROVIDERS or not app_settings.api_key(provider):
+            if not _provider_ready(provider):
                 continue
             try:
                 items = _ask_highlight(provider, sents, duration, target_sec, focus, workdir, llm_context=llm_context)
@@ -1015,9 +1176,9 @@ def find_highlight_scenes(segments: List[Dict[str, Any]], media: Path, duration:
 
     if use_dynamics:
         for cand in candidates:
-            energy = analyze._energy_stats(
+            loud, _silence = analyze._energy_stats(
                 curve, mean_db, cand["start"] + energy_offset, cand["end"] + energy_offset, hop)
-            cand["score"] = round(cand["score"] + energy["boost"] * 0.12, 4)
+            cand["score"] = round(cand["score"] + loud * 0.12, 4)
 
         covered = sum(max(0.0, c["end"] - c["start"]) for c in candidates)
         if covered < target_sec * 0.72 and duration > 20:
@@ -1037,7 +1198,12 @@ def generate_promo_copy(scenes: List[Dict[str, Any]], opts: Optional[Dict[str, A
     """Генерирует 4 варианта заголовка, описание и хэштеги на основе отобранных сцен и контекста."""
     opts = opts or {}
     picker = str(opts.get("picker") or "auto")
-    chain = ["deepseek", "openrouter", "polza", "gemini"] if picker in ("auto", "local") else [picker]
+    if picker == "local":
+        chain = ["deepseek", "openrouter", "polza", "gemini"]
+    elif picker == "auto":
+        chain = ["deepseek", "openrouter", "polza", "gemini", "local_llm"]
+    else:
+        chain = [picker]
     ctx = str(opts.get("llm_context") or "").strip()
     summary_lines = []
     for idx, sc in enumerate(scenes[:40], start=1):
@@ -1060,7 +1226,7 @@ def generate_promo_copy(scenes: List[Dict[str, Any]], opts: Optional[Dict[str, A
     sys_msg = "Ты — опытный YouTube/TikTok-продюсер. Пиши ярко, естественно, без канцелярита и лишней цензуры."
 
     for provider in chain:
-        if provider not in PROVIDERS or not app_settings.api_key(provider):
+        if not _provider_ready(provider):
             continue
         try:
             content, _ = _chat(provider, [
@@ -1078,10 +1244,43 @@ def generate_promo_copy(scenes: List[Dict[str, Any]], opts: Optional[Dict[str, A
     return {"ok": False, "message": "Не удалось сгенерировать: проверьте API-ключ нейросети в настройках."}
 
 
+def test_local_llm(base_url: str = "", api_key: str = "") -> Dict[str, Any]:
+    """Проверяет локальный OpenAI-совместимый сервер и отдаёт список моделей."""
+    try:
+        base = normalize_base_url(base_url or app_settings.local_llm_base_url())
+    except LLMError as exc:
+        return {"ok": False, "base_url": "", "models": [], "message": str(exc)}
+    try:
+        payload = _local_request(
+            f"{base}/models", key=api_key or app_settings.api_key("local_llm"),
+            connect_timeout=LOCAL_MODELS_TIMEOUT,
+            read_timeout=LOCAL_MODELS_TIMEOUT,
+        )
+    except LLMError as exc:
+        return {"ok": False, "base_url": base, "models": [],
+                "status": exc.status, "message": str(exc)}
+    models = _parse_models("local_llm", payload)
+    message = (f"Сервер доступен. Доступно моделей: {len(models)}"
+               if models else
+               "Сервер доступен, но моделей нет. Введите имя модели вручную.")
+    return {"ok": True, "base_url": base, "models": models, "message": message}
+
+
 def check_key(provider: str) -> Dict[str, Any]:
     """Дешёвая проверка ключа: один короткий запрос."""
     if provider not in PROVIDERS:
         return {"ok": False, "message": "Неизвестный провайдер"}
+    if provider == "local_llm":
+        model = str(app_settings.model_for(provider) or "").strip()
+        if not model:
+            return {"ok": False, "message": "Выберите модель локальной LLM"}
+        result = test_local_llm(app_settings.local_llm_base_url(),
+                                app_settings.api_key(provider))
+        if not result.get("ok"):
+            return result
+        return {"ok": True, "model": model,
+                "models": len(result.get("models") or []),
+                "message": result.get("message") or "Локальный сервер доступен"}
     if not app_settings.api_key(provider):
         return {"ok": False, "message": "Ключ не задан"}
     try:
