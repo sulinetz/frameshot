@@ -24,7 +24,7 @@ jobs:
           cache: pip
 
       - name: Install dependencies
-        run: pip install -r requirements-desktop.txt pyinstaller
+        run: pip install -r requirements-desktop.txt pyinstaller pytest
 
       - name: Download Whisper model
         shell: pwsh
@@ -42,8 +42,23 @@ jobs:
           $v = python tools/version.py
           "value=$v" >> $env:GITHUB_OUTPUT
 
-      - name: Unit tests
-        run: python -m unittest tests.test_analyze -v
+      - name: Ensure FFmpeg in PATH
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+          }
+          ffmpeg -version | Select-Object -First 1
+
+      - name: Run tests
+        shell: pwsh
+        env:
+          FRAMESHOT_DATA: ${{ runner.temp }}\fs-test-data
+          FRAMESHOT_TEMP: ${{ runner.temp }}\fs-test-temp
+          FRAMESHOT_NO_UPDATE_CHECK: "1"
+        run: |
+          python -c "from vertcut import db; db.init_db()"
+          python -m pytest tests -q --basetemp="${{ runner.temp }}\vc-pytest"
 
       - name: Build
         run: pyinstaller FrameShot.spec --noconfirm --clean
@@ -102,6 +117,7 @@ jobs:
           path: artifacts
       - uses: softprops/action-gh-release@v2
         with:
+          draft: true
           files: artifacts/windows-zip/*
           generate_release_notes: true
           fail_on_unmatched_files: true

@@ -323,11 +323,81 @@ def frame_box(source: Path, at: float, aspect: str = "9:16") -> Optional[Dict[st
         cap.release()
 
 
+def smooth_trajectory(points: Sequence[float], frame_w: float, mode: str = "normal",
+                      *, min_val: float = 0.0, max_val: Optional[float] = None) -> List[float]:
+    """Сглаживает 1D-траекторию кропа без фазового запаздывания.
+
+    Порядок внутри каждого сегмента:
+    1. Разбиение на сегменты по резкому скачку (scene snap > 35% от frame_w).
+    2. Мёртвая зона (deadzone): гасит мелкое дрожание (< 3% normal / < 5% strong).
+    3. Двунаправленный EMA (forward-backward) внутри каждого сегмента.
+    4. Clamp в допустимые границы кадра [min_val, max_val].
+    """
+    pts = [float(p) for p in (points or ())]
+    if not pts:
+        return []
+    m = str(mode or "off").strip().lower()
+    if m == "off":
+        return list(pts)
+
+    lower = float(min_val)
+    if frame_w <= 0:
+        if max_val is None:
+            return list(pts)
+        upper = max(lower, float(max_val))
+        return [max(lower, min(upper, v)) for v in pts]
+
+    upper = max(lower, float(frame_w) if max_val is None else float(max_val))
+    if len(pts) == 1:
+        return [max(lower, min(upper, pts[0]))]
+
+    snap_thresh = 0.35 * float(frame_w)
+    deadzone = (0.05 if m == "strong" else 0.03) * float(frame_w)
+    alpha = 0.18 if m == "strong" else 0.35
+
+    # 1. Разбиение на сегменты по scene snap
+    segments: List[List[float]] = [[pts[0]]]
+    for v in pts[1:]:
+        if abs(v - segments[-1][-1]) > snap_thresh:
+            segments.append([v])
+        else:
+            segments[-1].append(v)
+
+    out: List[float] = []
+    for seg in segments:
+        # 2. Deadzone внутри сегмента
+        anchor = seg[0]
+        dz: List[float] = [anchor]
+        for v in seg[1:]:
+            if abs(v - anchor) > deadzone:
+                anchor = v
+            dz.append(anchor)
+
+        # 3. Forward-backward EMA внутри сегмента
+        if len(dz) == 1 or all(v == dz[0] for v in dz):
+            smoothed = dz
+        else:
+            fwd: List[float] = [dz[0]]
+            for v in dz[1:]:
+                fwd.append(alpha * v + (1.0 - alpha) * fwd[-1])
+            bwd: List[float] = [0.0] * len(dz)
+            bwd[-1] = dz[-1]
+            for i in range(len(dz) - 2, -1, -1):
+                bwd[i] = alpha * dz[i] + (1.0 - alpha) * bwd[i + 1]
+            smoothed = [(f + b) * 0.5 for f, b in zip(fwd, bwd)]
+
+        # 4. Clamp в допустимые границы
+        out.extend(max(lower, min(upper, v)) for v in smoothed)
+
+    return out
+
+
 def build_crop_path(source: Path, start: float, end: float, aspect: str = "9:16",
                     sample_fps: float = 2.0, max_width: int = 640,
                     exclude: Optional[Tuple[float, float, float, float]] = None,
                     avoid: Optional[Tuple[float, float, float, float]] = None,
-                    info: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
+                    info: Optional[Dict[str, Any]] = None,
+                    crop_smooth: str = "off") -> Optional[Dict[str, Any]]:
     """Анализирует фрагмент и возвращает keyframes окна кадрирования.
 
     exclude — прямоугольник, лица внутри которого игнорируются (врезка).
@@ -483,6 +553,14 @@ def build_crop_path(source: Path, start: float, end: float, aspect: str = "9:16"
             times.append(round(ts, 3))
             path_x.append(round(x, 1))
             path_y.append(round(y, 1))
+
+        if crop_smooth and str(crop_smooth).strip().lower() != "off":
+            path_x = [
+                round(v, 1)
+                for v in smooth_trajectory(
+                    path_x, src_w, mode=str(crop_smooth), min_val=avoid_x0, max_val=max_x
+                )
+            ]
 
         face_frames = sum(1 for _, f, _ in samples if f)
         return {

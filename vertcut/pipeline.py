@@ -26,6 +26,7 @@ DEFAULT_OPTIONS: Dict[str, Any] = {
     "whisper_model": "",
     "aspect": "9:16",
     "mode": "auto",
+    "crop_smooth": "off",
     "subtitles": True,
     "accent": "yellow",
     "uppercase": True,
@@ -116,7 +117,7 @@ DEFAULT_OPTIONS: Dict[str, Any] = {
 # Единый список настроек, которые попадают в клип. Его используют
 # _clip_settings, process_project, rerender_clip, live._settings и ClipEdit.
 CLIP_SETTING_KEYS = (
-    "aspect", "mode", "subtitles", "accent", "uppercase", "show_hook",
+    "aspect", "mode", "crop_smooth", "subtitles", "accent", "uppercase", "show_hook",
     "sub_size", "sub_font", "sub_position", "sub_offset", "sub_speed", "line_gap",
     "platform", "layout", "look", "vignette", "grain", "zoom", "bitrate",
     "music_volume", "hflip", "tilt", "speed", "pitch", "jump_cuts", "cut_zoom",
@@ -1704,7 +1705,8 @@ def _render_one(source: Path, workdir: Path, clip: Dict[str, Any],
         try:
             crop_path = reframe.build_crop_path(
                 source, clip["start"], clip["end"], aspect=crop_aspect,
-                exclude=exclude, avoid=avoid, info=source_info)
+                exclude=exclude, avoid=avoid, info=source_info,
+                crop_smooth=str(settings.get("crop_smooth") or "off"))
         except Exception:
             crop_path = None
         # если лиц почти нет (скринкаст, слайды) — сохраняем весь кадр на размытом фоне

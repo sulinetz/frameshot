@@ -34,6 +34,15 @@ function applyCompositionSchema(root) {
   });
 }
 
+const CROP_SMOOTH_LABELS = { off: "Выкл", normal: "Обычное", strong: "Сильное" };
+function cropSmoothChoices() {
+  const item = compositionSchema && (compositionSchema.settings || []).find((s) => s.key === "crop_smooth");
+  const list = (item && Array.isArray(item.choices) && item.choices.length)
+    ? item.choices
+    : ["off", "normal", "strong"];
+  return list.map((v) => [v, CROP_SMOOTH_LABELS[v] || v]);
+}
+
 window.VCApplySchema = () => applyCompositionSchema(document);
 window.VCLoadSchema = loadCompositionSchema;
 
@@ -1436,6 +1445,7 @@ function heroOptions() {
     adhd_bottom_speed: state.opts.adhdBottomSpeed,
     adhd_bottom_start: state.opts.adhdBottomStart,
     adhd_bottom_volume: state.opts.adhdBottomVolume,
+    crop_smooth: state.opts.cropSmooth || "off",
     platform: state.opts.platform,
     layout: state.opts.layout,
     auto_trim_bars: Boolean(state.opts.autoTrimBars),
@@ -3841,6 +3851,13 @@ function openEditor(clipId) {
                   </select>
                 </div>
               </div>
+              <div class="field ${s.mode === "auto" ? "" : "hidden"}" id="edCropSmoothField">
+                <label>Плавность трекинга</label>
+                <select id="edCropSmooth" data-schema="crop_smooth">
+                  ${cropSmoothChoices().map(([k, v]) => `<option value="${k}" ${(s.crop_smooth || "off") === k ? "selected" : ""}>${v}</option>`).join("")}
+                </select>
+                <span class="opt-hint">Работает в режиме «Умный кроп»: убирает дрожание головы, но мгновенно переключается на резких склейках.</span>
+              </div>
               <div class="row2 ed-adhd ${s.layout === "adhd" ? "" : "hidden"}" id="edAdhd">
                 <div class="field">
                   <label>Основное видео <b id="edSplitVal">${Math.round(editorSplit * 100)}</b>%</label>
@@ -4497,6 +4514,13 @@ function openEditor(clipId) {
     updatePromoOverlayPreview(geom);
   };
 
+  const edModeEl = $("#edMode");
+  const syncCropSmoothField = () => {
+    const f = $("#edCropSmoothField");
+    if (f && edModeEl) f.classList.toggle("hidden", edModeEl.value !== "auto");
+  };
+  if (edModeEl) edModeEl.addEventListener("change", syncCropSmoothField);
+
   ["edText", "edHook", "edFont", "edSize", "edPos", "edOffset", "edLineGap",
    "edUpper", "edSubs", "edShowHook", "edPlatform", "edLayout", "edAspect", "edMode",
    "edHflip", "edTilt"]
@@ -4990,6 +5014,7 @@ function openEditor(clipId) {
       })(),
       aspect: $("#edAspect").value,
       mode: $("#edMode").value,
+      crop_smooth: $("#edCropSmooth") ? $("#edCropSmooth").value : "off",
       platform: $("#edPlatform").value,
       layout: $("#edLayout").value,
       split_ratio: editorSplit,
@@ -5560,6 +5585,7 @@ function applyServerPreset(preset) {
     count: Number(o.count ?? state.opts.count),
     aspect: o.aspect || "9:16",
     mode: o.mode || "auto",
+    cropSmooth: o.crop_smooth || "off",
     select: o.select || "smart",
     layout: o.layout || "",
     subtitles: o.subtitles !== undefined ? Boolean(o.subtitles) : true,

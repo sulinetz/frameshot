@@ -34,7 +34,7 @@
   const usesWizard = () => uiMode() === MODE_WIZARD;
 
   const defaults = () => ({
-    aspect: "9:16", mode: "auto", platform: "universal", layout: "",
+    aspect: "9:16", mode: "auto", crop_smooth: "off", platform: "universal", layout: "",
     split_ratio: 0.5, bg_video: "random",
     adhd_bg: "", adhd_top_fill: "cover", adhd_bottom_fill: "cover",
     adhd_top_scale: 1, adhd_top_offset_x: 0, adhd_top_offset_y: 0,
@@ -329,13 +329,24 @@
     } catch (err) { toast(err.message || "Не удалось выбрать файл", "err"); }
   }
 
+  const CROP_SMOOTH_LABELS = { off: "Выкл", normal: "Обычное", strong: "Сильное" };
+  function cropSmoothChoices() {
+    const schema = window.VCComposition;
+    const item = schema && (schema.settings || []).find((s) => s.key === "crop_smooth");
+    const list = (item && Array.isArray(item.choices) && item.choices.length)
+      ? item.choices
+      : ["off", "normal", "strong"];
+    return list.map((v) => [v, CROP_SMOOTH_LABELS[v] || v]);
+  }
+
   function frameCards() {
     const opt = (group, val, label, extra = "") =>
       `<button type="button" class="wz-card ${String(wizard.opts[group]) === String(val) ? "active" : ""}" data-wz-group="${group}" data-wz-val="${val}">${label}${extra}</button>`;
     return {
       aspect: ["9:16", "1:1", "16:9"].map((a) => opt("aspect", a, ASPECT_META[a].short)).join(""),
       platform: PLATFORM_OPTIONS.map(([k, v]) => opt("platform", k, v)).join(""),
-      mode: [["auto", "Умный кроп"], ["blur", "Размытый фон"], ["crop", "По центру"]].map(([k, v]) => opt("mode", k, v)).join("")
+      mode: [["auto", "Умный кроп"], ["blur", "Размытый фон"], ["crop", "По центру"]].map(([k, v]) => opt("mode", k, v)).join(""),
+      crop_smooth: cropSmoothChoices().map(([k, v]) => opt("crop_smooth", k, v)).join("")
     };
   }
 
@@ -363,6 +374,7 @@
           <div class="wz-block"><b>Формат</b><div class="wz-cards">${c.aspect}</div></div>
           <div class="wz-block"><b>Площадка</b><div class="wz-cards">${c.platform}</div></div>
           <div class="wz-block"><b>Кадр</b><div class="wz-cards">${c.mode}</div></div>
+          <div class="wz-block ${wizard.opts.mode === "auto" ? "" : "hidden"}" id="wzCropSmoothBlock"><b>Плавность трекинга</b><div class="wz-cards">${c.crop_smooth}</div><div class="opt-hint">Сглаживает дрожание кадра при слежении за лицом; при резкой смене сцены переключается сразу.</div></div>
           <div class="wz-block"><b>Пресет стрима</b>
             <select id="wzLayout">
               <option value="">Выключен</option>
@@ -535,6 +547,10 @@
       const group = btn.dataset.wzGroup;
       wizard.opts[group] = btn.dataset.wzVal;
       $$(`#wzBody .wz-card[data-wz-group="${group}"]`).forEach((b) => b.classList.toggle("active", b === btn));
+      if (group === "mode") {
+        const smoothBlock = $("#wzCropSmoothBlock");
+        if (smoothBlock) smoothBlock.classList.toggle("hidden", wizard.opts.mode !== "auto");
+      }
       if (group === "aspect") loadFrame();
       else applyPreviewLayout(wizard.lastBox);
     }));

@@ -198,6 +198,7 @@ class ClipEdit(BaseModel):
     caption: Optional[str] = None
     aspect: Optional[str] = None
     mode: Optional[str] = None
+    crop_smooth: Optional[str] = None
     subtitles: Optional[bool] = None
     accent: Optional[str] = None
     uppercase: Optional[bool] = None
