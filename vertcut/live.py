@@ -155,6 +155,27 @@ def _media_sequence(text: str) -> Optional[int]:
     return int(match.group(1)) if match else None
 
 
+def _pending_segments(segments: List[Dict[str, Any]], base: int, sequence: int,
+                      segments_dir: Path) -> Tuple[List[Tuple[int, Dict[str, Any]]], int]:
+    """Какие сегменты ещё не скачаны и до какой позиции плейлиста мы дошли.
+
+    `sequence` — следующий ожидаемый номер; всё, что меньше, уже записано.
+    Сегменты без `#EXTINF` пропускаем: длительность неизвестна, таймлайн поедет.
+    """
+    pending: List[Tuple[int, Dict[str, Any]]] = []
+    for pos, seg in enumerate(segments):
+        if seg["duration_set"] is None:
+            continue
+        seq = base + pos
+        if seq < sequence:
+            continue
+        if (segments_dir / f"{seq:08d}.ts").exists():
+            sequence = max(sequence, seq + 1)
+            continue
+        pending.append((seq, seg))
+    return pending, sequence
+
+
 def _duration_from_times(times_path: Path) -> float:
     total = 0.0
     try:
@@ -181,9 +202,16 @@ class Recorder:
         self.segments_dir = self.workdir / "segments"
         self.segments_dir.mkdir(exist_ok=True)
         self.times_path = self.segments_dir / "times.jsonl"
-        self.sequence: Optional[int] = None
-        self.duration = 0.0
-        self.bytes = 0
+        # Продолжаем прерванную запись: длительность и номер сегмента берём из
+        # times.jsonl, иначе новые сегменты получат start=0 и наложатся на старые.
+        recorded = _times_map(self.workdir)
+        self.sequence: Optional[int] = max(recorded) + 1 if recorded else None
+        self.duration = _duration_from_times(self.times_path)
+        self.bytes = sum(
+            (self.segments_dir / f"{seq:08d}.ts").stat().st_size
+            for seq in recorded
+            if (self.segments_dir / f"{seq:08d}.ts").exists()
+        )
         self.init_url: Optional[str] = None
         self.ad_intervals: List[Dict[str, Any]] = []
         self.attempts = 0
@@ -300,18 +328,9 @@ class Recorder:
                         print(f"[live] playlist ok: {len(segments)} сегментов, "
                               f"sequence={self.sequence}", file=sys.stderr, flush=True)
                     self._save_state(f"Запись · {int(self.duration // 60)} мин")
-                base = media_seq if media_seq is not None else self.sequence
-                pending: List[Tuple[int, Dict[str, Any]]] = []
-                for pos, seg in enumerate(segments):
-                    if seg["duration_set"] is None:
-                        continue
-                    seq = base + pos
-                    if seq < self.sequence:
-                        continue
-                    if (self.segments_dir / f"{seq:08d}.ts").exists():
-                        self.sequence = max(self.sequence, seq + 1)
-                        continue
-                    pending.append((seq, seg))
+                base = media_seq if media_seq is not None else (self.sequence or 0)
+                pending, self.sequence = _pending_segments(
+                    segments, base, self.sequence, self.segments_dir)
                 known = 0
                 if pending:
                     # ограничиваем пачку, чтобы после долгого обрыва не держать
@@ -468,6 +487,30 @@ def _live_duration(pid: str) -> float:
     return _duration_from_times(_workdir(pid) / "segments" / "times.jsonl")
 
 
+def _next_window(duration: float, last_window: float, stopping: bool,
+                 live_window_min: int = 0) -> Tuple[Optional[float], Optional[float], bool]:
+    """Границы следующего окна: (start, end, finished).
+
+    start=None и finished=False — данных пока мало, нужно подождать.
+    finished=True — окно уже не появится, цикл можно закрывать.
+    """
+    window = (
+        max(120, min(1800, live_window_min * 60))
+        if live_window_min > 0
+        else (FIRST_WINDOW_SECONDS if last_window <= 0 else WINDOW_SECONDS)
+    )
+    remaining = duration - last_window
+    if stopping:
+        # кнопка «Стоп» или конец эфира: дожимаем остаток, но не ждём
+        # следующего полного окна
+        if remaining < MIN_TAIL_SECONDS:
+            return None, None, True
+        return last_window, min(duration, last_window + window), False
+    if remaining < window + 3:
+        return None, None, False
+    return last_window, min(duration, last_window + window), False
+
+
 def process_windows(pid: str, opts: Dict[str, Any], stop: threading.Event) -> None:
     """Пока идёт запись — каждое окно распознаётся и из него режутся моменты."""
     workdir = _workdir(pid)
@@ -492,26 +535,13 @@ def process_windows(pid: str, opts: Dict[str, Any], stop: threading.Event) -> No
                 time.sleep(5)
                 continue
             last_window = float(meta.get("live_processed") or 0)
-            window = (
-                max(120, min(1800, live_window_min * 60))
-                if live_window_min > 0
-                else (FIRST_WINDOW_SECONDS if last_window <= 0 else WINDOW_SECONDS)
-            )
-            remaining = duration - last_window
-
-            if stop.is_set():
-                # кнопка «Стоп» или конец эфира: дожимаем остаток, но не ждём
-                # следующего полного окна
-                if remaining < MIN_TAIL_SECONDS:
-                    break
-                win_end = min(duration, last_window + window)
-            else:
-                if remaining < window + 3:
-                    time.sleep(2)
-                    continue
-                win_end = min(duration, last_window + window)
-
-            win_start = last_window
+            win_start, win_end, finished = _next_window(
+                duration, last_window, stop.is_set(), live_window_min)
+            if finished:
+                break
+            if win_start is None or win_end is None:
+                time.sleep(2)
+                continue
             label = _window_label(win_start, win_end)
             ads = meta.get("ad_intervals") or []
             win_len = max(1.0, win_end - win_start)
