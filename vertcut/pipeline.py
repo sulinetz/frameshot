@@ -51,6 +51,8 @@ DEFAULT_OPTIONS: Dict[str, Any] = {
     "speed": 1.0,
     "pitch": 1.0,
     "jump_cuts": False,
+    "filler_cuts": False,
+    "scene_cuts": False,
     "cut_zoom": False,
     "bg_video": "random",
     "split_ratio": 0.5,
@@ -120,7 +122,8 @@ CLIP_SETTING_KEYS = (
     "aspect", "mode", "crop_smooth", "subtitles", "accent", "uppercase", "show_hook",
     "sub_size", "sub_font", "sub_position", "sub_offset", "sub_speed", "line_gap",
     "platform", "layout", "look", "vignette", "grain", "zoom", "bitrate",
-    "music_volume", "hflip", "tilt", "speed", "pitch", "jump_cuts", "cut_zoom",
+    "music_volume", "hflip", "tilt", "speed", "pitch", "jump_cuts",
+    "filler_cuts", "scene_cuts", "cut_zoom",
     "bg_video", "split_ratio", "segments", "export_subs",
     "adhd_bg", "adhd_top_fill", "adhd_bottom_fill",
     "adhd_top_scale", "adhd_top_offset_x", "adhd_top_offset_y",
@@ -1501,7 +1504,8 @@ def _cached_transcript(workdir: Path, media: Path, language: Optional[str],
     return saved if saved.get("cache_key") == expected else None
 
 
-def clip_timeline(clip: Dict[str, Any], settings: Dict[str, Any]) -> Dict[str, Any]:
+def clip_timeline(clip: Dict[str, Any], settings: Dict[str, Any],
+                  scene_times: Optional[List[float]] = None) -> Dict[str, Any]:
     """Слова и длительность клипа после склеек и скорости.
 
     Одна и та же шкала нужна и для вжигания ASS, и для экспорта SRT:
@@ -1512,8 +1516,15 @@ def clip_timeline(clip: Dict[str, Any], settings: Dict[str, Any]) -> Dict[str, A
     segs: Optional[List[Any]] = None
     base = float(clip["start"])
     length = float(clip["end"]) - base
-    if settings.get("jump_cuts") and words:
-        plan = timeline.plan(words, clip["start"], clip["end"], speed=speed)
+    wants_cuts = bool(settings.get("jump_cuts")) or bool(settings.get("filler_cuts"))
+    if wants_cuts and words:
+        plan = timeline.build_plan(
+            words, clip["start"], clip["end"], speed,
+            pauses=bool(settings.get("jump_cuts")),
+            fillers=bool(settings.get("filler_cuts")),
+            scene_times=(scene_times if settings.get("scene_cuts")
+                         and settings.get("jump_cuts") else None),
+        )
         if plan["cut"]:
             segs = plan["segments"]
             words = plan["words"]
@@ -1526,19 +1537,84 @@ def clip_timeline(clip: Dict[str, Any], settings: Dict[str, Any]) -> Dict[str, A
     return {"words": words, "segments": segs, "base": base, "length": length, "speed": speed}
 
 
-def ad_timeline(clip: Dict[str, Any], settings: Dict[str, Any]) -> Dict[str, Any]:
+def ad_timeline(clip: Dict[str, Any], settings: Dict[str, Any],
+                scene_times: Optional[List[float]] = None) -> Dict[str, Any]:
     """Базовая шкала клипа и вставки рекламы для интерфейса и рендера."""
-    tl = clip_timeline(clip, settings)
+    tl = clip_timeline(clip, settings, scene_times)
     plan = composition.ad_inserts(clip, settings, tl)
     return {"base": float(tl["base"]), "length": float(tl["length"]),
             "speed": float(tl["speed"]), "segments": tl["segments"],
             "inserts": plan["inserts"], "duration": plan["duration"]}
 
 
+_SCENES_LOCK = threading.Lock()
+
+
+def _scene_cache_path(workdir: Path) -> Path:
+    return workdir / "scenes.json"
+
+
+def scene_times_for_span(source: Path, workdir: Path, start: float, end: float,
+                         *, refresh: bool = False) -> List[float]:
+    """Смены сцен на отрезке источника; результат кешируется на диск.
+
+    Ключ включает имя файла: у прямого эфира источник временный и у каждого
+    клипа свой, поэтому кеш не должен смешивать фрагменты.
+    """
+    key = f"{Path(source).name}:{float(start):.3f}-{float(end):.3f}"
+    path = _scene_cache_path(workdir)
+
+    def _load() -> Dict[str, Any]:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    with _SCENES_LOCK:
+        data = _load()
+        cached = data.get(key)
+        if not refresh and isinstance(cached, list):
+            return [float(item) for item in cached]
+
+    found = render.detect_scenes(Path(source), float(start), float(end) - float(start))
+    with _SCENES_LOCK:
+        data = _load()
+        data[key] = [round(float(item), 3) for item in found]
+        try:
+            path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        except OSError:
+            pass
+    return [float(item) for item in found]
+
+
+def scene_times_for_clip(clip: Dict[str, Any]) -> Optional[List[float]]:
+    """Смены сцен для редактора и экспорта SRT.
+
+    Кеш переиспользуется, но при его отсутствии сцены считаются сразу:
+    иначе SRT и редактор показывали бы один таймлайн, а рендер — другой.
+    Для прямого эфира источника нет, поэтому возвращается ``None``.
+    """
+    settings = clip.get("settings") or {}
+    if not (settings.get("scene_cuts") and settings.get("jump_cuts")):
+        return None
+    project = db.get_project(clip.get("project_id") or "")
+    source = (project or {}).get("source")
+    if not source:
+        return None
+    workdir = PROJECTS_DIR / str(project.get("id"))
+    try:
+        return scene_times_for_span(
+            Path(source), workdir, float(clip["start"]), float(clip["end"]))
+    except Exception:  # noqa: BLE001 - без сцен клип режется как раньше
+        return None
+
+
 def _render_one(source: Path, workdir: Path, clip: Dict[str, Any],
                 settings: Dict[str, Any], on_progress: Optional[Callable[[float], None]] = None,
                 is_cancelled: Optional[Callable[[], bool]] = None,
-                info: Optional[Dict[str, Any]] = None) -> None:
+                info: Optional[Dict[str, Any]] = None,
+                detect_scene_cuts: bool = True) -> None:
     out_dir = workdir / "clips"
     ass_dir = workdir / "ass"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -1552,7 +1628,15 @@ def _render_one(source: Path, workdir: Path, clip: Dict[str, Any],
     speed = max(1.0, min(1.1, speed))
     pitch = float(settings.get("pitch", 1.0) or 1.0)
     pitch = max(0.95, min(1.05, pitch))
-    tl = clip_timeline(clip, settings)
+    scenes: Optional[List[float]] = None
+    if (detect_scene_cuts and settings.get("scene_cuts")
+            and settings.get("jump_cuts") and clip.get("words")):
+        try:
+            scenes = scene_times_for_span(
+                source, workdir, float(clip["start"]), float(clip["end"]))
+        except Exception:  # noqa: BLE001 - сцены не критичны для рендера
+            scenes = None
+    tl = clip_timeline(clip, settings, scenes)
     segs: Optional[List[Any]] = tl["segments"]
     words = tl["words"]
     ass_base = float(tl["base"])

@@ -250,6 +250,8 @@ class ClipEdit(BaseModel):
     speed: Optional[float] = None
     pitch: Optional[float] = None
     jump_cuts: Optional[bool] = None
+    filler_cuts: Optional[bool] = None
+    scene_cuts: Optional[bool] = None
     cut_zoom: Optional[bool] = None
     bg_video: Optional[str] = None
     split_ratio: Optional[float] = None
@@ -1319,7 +1321,8 @@ def clip_srt(cid: str) -> Response:
         raise HTTPException(404, "Клип не найден")
     from . import subtitles
 
-    data = pipeline.clip_timeline(clip, clip.get("settings") or {})
+    data = pipeline.clip_timeline(
+        clip, clip.get("settings") or {}, pipeline.scene_times_for_clip(clip))
     body = subtitles.to_srt(data["words"], data["base"], data["base"] + data["length"])
     if not body.strip():
         raise HTTPException(400, "В клипе нет субтитров")
@@ -1400,7 +1403,7 @@ def _clip_ad_context(cid: str, events: Optional[List[Dict[str, Any]]] = None) ->
     settings = dict(clip.get("settings") or {})
     if events is not None:
         settings["ad_events"] = ads.normalize_events(events)
-    info = pipeline.ad_timeline(clip, settings)
+    info = pipeline.ad_timeline(clip, settings, pipeline.scene_times_for_clip(clip))
     return clip, settings, info
 
 

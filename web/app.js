@@ -571,6 +571,8 @@ const state = {
     speed: 1,
     pitch: 1,
     jumpCuts: false,
+    fillerCuts: false,
+    sceneCuts: false,
     cutZoom: false,
     bgVideo: "random",
     splitRatio: 0.5,
@@ -1066,6 +1068,8 @@ function heroHTML() {
           </div>
           <label class="toggle"><input type="checkbox" id="hflipToggle" /><span class="track"></span><span>Зеркало</span></label>
           <label class="toggle"><input type="checkbox" id="jumpCutsToggle" /><span class="track"></span><span>Склейки пауз</span></label>
+          <label class="toggle"><input type="checkbox" id="fillerCutsToggle" /><span class="track"></span><span>Слова-паразиты</span></label>
+          <label class="toggle"><input type="checkbox" id="sceneCutsToggle" /><span class="track"></span><span>Склейки по сценам</span></label>
           <label class="toggle"><input type="checkbox" id="cutZoomToggle" /><span class="track"></span><span>Зум на склейках</span></label>
           <label class="mini-field"><span>Наклон <b id="tiltVal">0</b>°</span>
             <input type="range" id="tiltRange" data-schema="tilt" min="0" max="3" step="0.5" value="0" />
@@ -1247,6 +1251,14 @@ function bindHero() {
   const jumpCutsToggle = $("#jumpCutsToggle");
   if (jumpCutsToggle) jumpCutsToggle.addEventListener("change", () => {
     state.opts.jumpCuts = jumpCutsToggle.checked;
+  });
+  const fillerCutsToggle = $("#fillerCutsToggle");
+  if (fillerCutsToggle) fillerCutsToggle.addEventListener("change", () => {
+    state.opts.fillerCuts = fillerCutsToggle.checked;
+  });
+  const sceneCutsToggle = $("#sceneCutsToggle");
+  if (sceneCutsToggle) sceneCutsToggle.addEventListener("change", () => {
+    state.opts.sceneCuts = sceneCutsToggle.checked;
   });
   const cutZoomToggle = $("#cutZoomToggle");
   if (cutZoomToggle) cutZoomToggle.addEventListener("change", () => {
@@ -1563,6 +1575,8 @@ function heroOptions() {
     speed: state.opts.speed,
     pitch: state.opts.pitch,
     jump_cuts: state.opts.jumpCuts,
+    filler_cuts: state.opts.fillerCuts,
+    scene_cuts: state.opts.sceneCuts,
     cut_zoom: state.opts.cutZoom,
     bg_video: state.opts.bgVideo,
     split_ratio: state.opts.splitRatio,
@@ -4264,6 +4278,8 @@ function openEditor(clipId) {
                 <div class="field">
                   <label>Монтаж и ритм</label>
                   <label class="toggle"><input type="checkbox" id="edJumpCuts" ${s.jump_cuts ? "checked" : ""}/><span class="track"></span><span>Вырезать паузы</span></label>
+                  <label class="toggle"><input type="checkbox" id="edFillerCuts" ${s.filler_cuts ? "checked" : ""}/><span class="track"></span><span>Вырезать паразитов</span></label>
+                  <label class="toggle"><input type="checkbox" id="edSceneCuts" ${s.scene_cuts ? "checked" : ""}/><span class="track"></span><span>Склейки по сценам</span></label>
                 </div>
                 <div class="field">
                   <label>Скорость <b id="edSpeedRVal">${Number(s.speed || 1).toFixed(2)}</b>×</label>
@@ -5192,6 +5208,8 @@ function openEditor(clipId) {
       sub_speed: ($("#edSpeed .active") || {}).dataset?.val || "calm",
       hflip: $("#edHflip").checked,
       jump_cuts: $("#edJumpCuts").checked,
+      filler_cuts: $("#edFillerCuts").checked,
+      scene_cuts: $("#edSceneCuts").checked,
       cut_zoom: $("#edCutZoom").checked,
       auto_trim_bars: $("#edAutoTrimBars") ? $("#edAutoTrimBars").checked : undefined,
       facecam_rect: $("#edFacecamRect") ? $("#edFacecamRect").value.trim() : undefined,

@@ -81,9 +81,10 @@ assets/             шрифты, иконки, YuNet, adhd_bg/
 
 Порядок графа ffmpeg (`composition.LAYER_ORDER` — источник истины):
 
-1. **Таймлайн** (`timeline.plan`): если включены склейки — вырезаются паузы
-   >0.5 с; слова и траектория кропа пересчитываются. Скорость делит все
-   тайминги на `speed`.
+1. **Таймлайн** (`timeline.build_plan`): если включены склейки — вырезаются
+   паузы >0.5 с (`jump_cuts`) и слова-паразиты (`filler_cuts`); при
+   `scene_cuts` стык притягивается к смене сцены внутри паузы. Слова и
+   траектория кропа пересчитываются. Скорость делит все тайминги на `speed`.
 2. **Композиция**: кроп по лицам / размытый фон / полоса с facecam /
    split-screen (`vstack`).
 3. **Скорость**: `setpts=PTS/speed`.
@@ -120,7 +121,8 @@ assets/             шрифты, иконки, YuNet, adhd_bg/
 - субтитры: `subtitles`, `accent`, `sub_*`, `line_gap`, `export_subs`,
   `subtitle_source`, `subtitle_track`
 - стиль: `look`, `vignette`, `grain`, `bitrate`, `music_volume`
-- уникализация: `hflip`, `tilt`, `speed`, `pitch`, `jump_cuts`, `cut_zoom`
+- уникализация: `hflip`, `tilt`, `speed`, `pitch`, `jump_cuts`,
+  `filler_cuts`, `scene_cuts`, `cut_zoom`
 - split-screen: `bg_video`, `adhd_bg`, `adhd_*_fill`, `adhd_*_scale`,
   `adhd_*_offset_*`, `adhd_bottom_speed`, `adhd_bottom_start`,
   `adhd_bottom_volume`
@@ -246,12 +248,12 @@ payload только известные ключи (`CLIP_SETTING_KEYS`). Нов
 ## Тесты
 
 ```powershell
-cd vertcut
-.\.venv-win\Scripts\python.exe -m pytest tests -q
+.\.venv-win\Scripts\python.exe -m pytest tests -q --basetemp="$env:TEMP\vc-pytest"
 ```
 
-Сейчас: **614 passed, 4 skipped**. Покрыто: анализ, прямой эфир
-(`test_live.py`), субтитры и их импорт
+Сейчас: **645 passed, 4 skipped**. Покрыто: анализ, прямой эфир
+(`test_live.py`), склейки пауз/паразитов и сцены (`test_scene_cuts.py`),
+субтитры и их импорт
 (включая кодировки), платформы, раскладки стрима, опции и единая схема
 композиции (`test_composition.py`), fps, межстрочный интервал, таймлайн
 (`test_timeline.py`), команда ffmpeg, аудиодорожки, имена/порядок экспорта

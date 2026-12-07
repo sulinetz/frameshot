@@ -10,14 +10,13 @@
 ## Тесты
 
 ```powershell
-cd vertcut
 .\.venv-win\Scripts\python.exe -m pytest tests -q --basetemp="$env:TEMP\vc-pytest"
 ```
 
 Без `--basetemp` на Windows pytest может падать на `PermissionError` при
 уборке временных папок — это не провал логики.
 
-- Эталон: **614 passed, 4 skipped**. Новые правки не должны уменьшать число
+- Эталон: **645 passed, 4 skipped**. Новые правки не должны уменьшать число
   проходящих тестов.
 - Новую логику сопровождать тестом в `tests/`. Для таймингов, опций,
   ffmpeg-команды и схемы настроек тесты обязательны.

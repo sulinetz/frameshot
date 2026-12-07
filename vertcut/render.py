@@ -1570,6 +1570,52 @@ def detect_black_bars(source: Path, start: float, duration: float,
     return {"x": cx, "y": cy, "w": cw, "h": ch}
 
 
+_SCENE_TIME_RE = re.compile(r"pts_time:([0-9]+(?:\.[0-9]+)?)")
+
+
+def detect_scenes(source: Path, start: float, duration: float,
+                  threshold: float = 0.3) -> List[float]:
+    """Смены сцен через ffmpeg ``select``/``showinfo``.
+
+    Возвращает абсолютные секунды источника (не относительно ``start``).
+    Ошибки ffmpeg не критичны: без сцен клип режется как раньше, поэтому
+    вместо исключения — пустой список.
+    """
+    span = float(duration or 0.0)
+    begin = max(0.0, float(start or 0.0))
+    if span <= 0.5:
+        return []
+    limit = max(0.05, min(1.0, float(threshold or 0.3)))
+    vf = f"select='gt(scene,{limit:.3f})',showinfo"
+    try:
+        proc = subprocess.run(
+            [ffmpeg(), "-hide_banner", "-v", "info",
+             "-ss", f"{begin:.3f}", "-t", f"{span:.3f}",
+             "-i", str(source), "-vf", vf, "-an", "-sn", "-dn", "-f", "null", "-"],
+            capture_output=True, text=True, errors="replace", timeout=120,
+            **subprocess_kwargs(),
+        )
+    except Exception:  # noqa: BLE001
+        return []
+    if proc.returncode != 0:
+        return []
+    times: List[float] = []
+    for line in ((proc.stderr or "") + "\n" + (proc.stdout or "")).splitlines():
+        match = _SCENE_TIME_RE.search(line)
+        if not match:
+            continue
+        try:
+            moment = begin + float(match.group(1))
+        except ValueError:
+            continue
+        if moment <= begin + 0.05:
+            continue
+        if times and moment - times[-1] < 0.2:
+            continue
+        times.append(round(moment, 3))
+    return times
+
+
 def export_clip(clip_path: Path, dest: Path, fmt: str = "mp4",
                 loop_crossfade: float = 0.0, mute: bool = False) -> Path:
     """Конвертирует готовый клип под RedGIFs/веб (webm/gif/mp4) с бесшовной петлёй или без звука."""

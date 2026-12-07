@@ -6,7 +6,8 @@
 """
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+import re
+from typing import Any, Dict, List, Optional, Sequence, Tuple, TypedDict
 
 Span = Tuple[float, float]
 
@@ -19,6 +20,38 @@ PAD = 0.18
 BREATHE = 0.10
 # Если склейки суммарно снимают меньше этого, они бессмысленны.
 MIN_SAVING = 0.30
+
+# Слова-паразиты. Чистые звуки режем всегда, смысловые — только когда они
+# стоят отдельно (между паузами) или в начале/конце фразы. Иначе можно
+# выкинуть часть смысла: «ну» бывает и «well», и «ну да».
+HESITATION_WORDS = frozenset({
+    "эм", "ээ", "эээ", "ээээ", "мм", "ммм", "мммм", "hmm", "uh", "um", "umm", "erm",
+})
+FILLER_WORDS = frozenset({
+    "ну", "вот", "короче", "значит", "типа", "вообще", "просто",
+    "собственно", "well", "like", "actually", "basically",
+})
+# Фразы проверяются по нормализованным токенам, без пунктуации.
+FILLER_PHRASES = frozenset({
+    ("как", "бы"), ("в", "общем"), ("то", "есть"), ("так", "сказать"),
+    ("you", "know"), ("i", "mean"), ("sort", "of"), ("kind", "of"),
+})
+SOFT_FILLER_WORDS = frozenset({
+    "так", "ладно", "окей", "ок", "so", "okay", "yeah", "right",
+})
+
+
+class CutPlan(TypedDict, total=False):
+    """Единый план склеек: куски, слова, длительность и диагностика."""
+
+    segments: List[Span]
+    words: List[Dict[str, Any]]
+    duration: float
+    cut: bool
+    speed: float
+    removed: float
+    removed_fillers: float
+    scene_snaps: int
 
 
 def _clip_spans(words: Sequence[Dict[str, Any]], start: float, end: float) -> List[Span]:
@@ -91,6 +124,157 @@ def speech_segments(words: Sequence[Dict[str, Any]], start: float, end: float,
     if duration - kept < MIN_SAVING:
         return [(0.0, duration)]
     return [(round(a - float(start), 3), round(b - float(start), 3)) for a, b in out]
+
+
+def _tokens(words: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Слова с нормализованным текстом, отсортированные по времени."""
+    out: List[Dict[str, Any]] = []
+    for word in words or []:
+        try:
+            start = float(word["start"])
+            end = float(word["end"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        raw = str(word.get("word") or "").strip()
+        token = re.sub(r"[^\w']+", "", raw.lower(), flags=re.UNICODE)
+        if not token:
+            continue
+        out.append({"start": start, "end": end, "token": token, "raw": raw})
+    out.sort(key=lambda item: item["start"])
+    return out
+
+
+def _neighbour_gap(tokens: Sequence[Dict[str, Any]], index: int) -> float:
+    """Ближайшая пауза вокруг слова; край клипа считается большой паузой."""
+    gaps = []
+    if index > 0:
+        gaps.append(max(0.0, tokens[index]["start"] - tokens[index - 1]["end"]))
+    else:
+        gaps.append(float("inf"))
+    if index + 1 < len(tokens):
+        gaps.append(max(0.0, tokens[index + 1]["start"] - tokens[index]["end"]))
+    else:
+        gaps.append(float("inf"))
+    return max(gaps)
+
+
+def filler_spans(words: Sequence[Dict[str, Any]], start: float, end: float,
+                 *, mode: str = "safe", pad: float = 0.02) -> List[Span]:
+    """Куски со словами-паразитами в абсолютном времени источника.
+
+    ``mode="safe"`` (по умолчанию) трогает смысловые паразиты только рядом с
+    паузой, ``mode="all"`` вырезает все найденные. Чистые «эээ»/«uh» режутся
+    всегда: они не несут смысла.
+    """
+    tokens = _tokens(words)
+    if not tokens:
+        return []
+    aggressive = str(mode or "safe").strip().lower() == "all"
+    removable = [False] * len(tokens)
+
+    # Сначала фразы («как бы», «в общем»), затем отдельные слова.
+    for i in range(len(tokens)):
+        for size in (3, 2):
+            chunk = tokens[i:i + size]
+            if len(chunk) < size:
+                continue
+            phrase = tuple(item["token"] for item in chunk)
+            if phrase not in FILLER_PHRASES:
+                continue
+            if aggressive or _neighbour_gap(tokens, i) >= 0.15 \
+                    or _neighbour_gap(tokens, i + size - 1) >= 0.15:
+                for j in range(i, i + size):
+                    removable[j] = True
+
+    for i, item in enumerate(tokens):
+        token = item["token"]
+        if removable[i]:
+            continue
+        if token in HESITATION_WORDS:
+            removable[i] = True
+        elif token in FILLER_WORDS:
+            if aggressive or _neighbour_gap(tokens, i) >= 0.15:
+                removable[i] = True
+        elif token in SOFT_FILLER_WORDS:
+            if aggressive or _neighbour_gap(tokens, i) >= 0.35:
+                removable[i] = True
+
+    spans: List[Span] = []
+    for i, item in enumerate(tokens):
+        if not removable[i]:
+            continue
+        a = max(float(start), item["start"] - pad)
+        b = min(float(end), item["end"] + pad)
+        if b - a <= 0.01:
+            continue
+        if spans and a <= spans[-1][1] + 0.05:
+            spans[-1] = (spans[-1][0], max(spans[-1][1], b))
+        else:
+            spans.append((a, b))
+    return [(round(a, 3), round(b, 3)) for a, b in spans]
+
+
+def subtract_spans(base: Sequence[Span], cuts: Sequence[Span],
+                   *, min_keep: float = 0.08) -> List[Span]:
+    """Вычитает куски из основы и склеивает оставшиеся рядом обрывки."""
+    pieces: List[Span] = []
+    for a, b in base or []:
+        current: List[Span] = [(float(a), float(b))]
+        for cut_a, cut_b in cuts or []:
+            nxt: List[Span] = []
+            for x, y in current:
+                if cut_b <= x or cut_a >= y:
+                    nxt.append((x, y))
+                    continue
+                if x < cut_a:
+                    nxt.append((x, cut_a))
+                if y > cut_b:
+                    nxt.append((cut_b, y))
+            current = nxt
+        pieces.extend(current)
+    pieces.sort()
+    merged: List[Span] = []
+    for a, b in pieces:
+        if b - a < min_keep:
+            continue
+        if merged and a <= merged[-1][1] + 0.01:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], b))
+        else:
+            merged.append((a, b))
+    return merged
+
+
+def snap_to_scenes(segments: Sequence[Span], scene_times: Optional[Sequence[float]],
+                   *, min_keep: float = 0.2) -> Tuple[List[Span], int]:
+    """Двигает склейку на ближайшую смену сцены внутри вырезанной паузы.
+
+    Смена кадра маскирует монтажный прыжок: зритель видит новый план, а не
+    «дёрнувшуюся» картинку. Трогаем границы только внутри паузы, поэтому речь
+    не обрезается.
+    """
+    segs = [(float(a), float(b)) for a, b in segments or []]
+    scenes = sorted(float(t) for t in scene_times or [])
+    if len(segs) < 2 or not scenes:
+        return segs, 0
+    snaps = 0
+    for i in range(len(segs) - 1):
+        a, b = segs[i]
+        c, d = segs[i + 1]
+        if c <= b:
+            continue
+        inside = [t for t in scenes if b < t < c]
+        if not inside:
+            continue
+        mid = (b + c) / 2.0
+        moment = min(inside, key=lambda value: abs(value - mid))
+        if moment - b < 0.02 or c - moment < 0.02:
+            continue
+        if moment - a < min_keep or d - moment < min_keep:
+            continue
+        segs[i] = (a, moment)
+        segs[i + 1] = (moment, d)
+        snaps += 1
+    return segs, snaps
 
 
 def offsets(segments: Sequence[Span]) -> Tuple[List[float], float]:
@@ -215,20 +399,58 @@ def remap_crop_path(path: Optional[Dict[str, Any]], segments: Sequence[Span],
     return result
 
 
-def plan(words: Sequence[Dict[str, Any]], start: float, end: float,
-         speed: float = 1.0) -> Dict[str, Any]:
-    """Готовый план для рендера: куски, слова и длительность."""
+def build_plan(words: Sequence[Dict[str, Any]], start: float, end: float,
+               speed: float = 1.0, *, pauses: bool = True, fillers: bool = False,
+               filler_mode: str = "safe",
+               scene_times: Optional[Sequence[float]] = None) -> CutPlan:
+    """Единый план склеек: паузы, слова-паразиты и смены сцены.
+
+    Все операции меняют длительность, поэтому слова и траектория кропа
+    пересчитываются здесь же. ``scene_times`` — абсолютные секунды источника;
+    склейка притягивается к смене кадра только внутри вырезанной паузы.
+    """
+    start = float(start)
+    end = max(start + 0.1, float(end))
     speed = max(1.0, float(speed or 1.0))
-    segments = speech_segments(words, start, end)
-    total = sum(b - a for a, b in segments)
+    duration = end - start
+
+    if pauses:
+        base = [(a + start, b + start) for a, b in speech_segments(words, start, end)]
+    else:
+        base = [(start, end)]
+
+    removed_fillers = 0.0
+    if fillers:
+        cuts = filler_spans(words, start, end, mode=filler_mode)
+        if cuts:
+            candidate = subtract_spans(base, cuts)
+            kept = sum(b - a for a, b in candidate)
+            total = sum(b - a for a, b in base)
+            # Больше трети речи — это уже не «паразиты», а ошибка распознавания.
+            if candidate and kept >= total * 0.65:
+                removed_fillers = max(0.0, total - kept)
+                base = candidate
+
+    scene_snaps = 0
+    if scene_times:
+        base, scene_snaps = snap_to_scenes(base, scene_times)
+
+    total = sum(b - a for a, b in base)
+    cut = len(base) > 1 and duration - total >= MIN_SAVING
+    if not cut:
+        base = [(start, end)]
+        total = duration
+        removed_fillers = 0.0
+
+    segments = [(round(a - start, 3), round(b - start, 3)) for a, b in base]
     # segments считаются от начала клипа, слова — от начала источника:
     # без сдвига remap_words не находит пересечений и возвращает пустой список.
     relative: List[Dict[str, Any]] = []
     for word in words or []:
         try:
             item = dict(word)
-            item["start"] = float(word["start"]) - float(start)
-            item["end"] = float(word["end"]) - float(start)
+            item["start"] = float(word["start"]) - start
+            item["end"] = float(word["end"]) - start
         except (KeyError, TypeError, ValueError):
             continue
         relative.append(item)
@@ -236,8 +458,18 @@ def plan(words: Sequence[Dict[str, Any]], start: float, end: float,
         "segments": segments,
         "words": remap_words(relative, segments, speed),
         "duration": round(max(0.4, total / speed), 3),
-        "cut": len(segments) > 1,
+        "cut": cut,
+        "speed": speed,
+        "removed": round(duration - total, 3),
+        "removed_fillers": round(removed_fillers, 3),
+        "scene_snaps": scene_snaps,
     }
+
+
+def plan(words: Sequence[Dict[str, Any]], start: float, end: float,
+         speed: float = 1.0, **kwargs: Any) -> CutPlan:
+    """Совместимая обёртка над :func:`build_plan`."""
+    return build_plan(words, start, end, speed, **kwargs)
 
 
 def insert_spans(segments: Sequence[Span], events: Sequence[Dict[str, Any]],

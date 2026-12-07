@@ -698,7 +698,11 @@ def _render_live_clip(workdir: Path, clip: Dict[str, Any], win_start: float,
               "end": float(w["end"]) - win_start - start} for w in clip["words"]]
     virtual = {**clip, "start": 0.0, "end": end - start, "words": words}
     try:
-        pipeline._render_one(src, workdir, virtual, settings)
+        # У фрагмента эфира нет стабильного источника: кеш сцен не переживёт
+        # удаление src, поэтому редактор и рендер должны резать одинаково —
+        # без привязки к сценам.
+        pipeline._render_one(src, workdir, virtual, settings,
+                             detect_scene_cuts=False)
     finally:
         src.unlink(missing_ok=True)
 
