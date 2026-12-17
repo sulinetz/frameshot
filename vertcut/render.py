@@ -27,6 +27,9 @@ ASPECTS = {"9:16": (1080, 1920), "1:1": (1080, 1080), "16:9": (1920, 1080), "4:5
 
 # Пресеты для стримов: игра на весь кадр плюс врезка с лицом.
 STREAM_LAYOUTS = ("band", "band_top")
+PODCAST_LAYOUTS = ("podcast",)
+PODCAST_DIM = "eq=brightness=-0.07:saturation=0.65"
+PODCAST_MAX_TURNS = 60
 BAND_H = 640
 ADHD_FILLS = ("cover", "contain")
 ADHD_SPLIT_MIN = ADHD_SPLIT_UI_MIN
@@ -224,6 +227,52 @@ def _crop_chain(w: int, h: int, focus_x: float = 0.5, focus_y: float = 0.45,
         f"{src}scale={w}:{h}:force_original_aspect_ratio=increase{sharp},"
         f"crop={w}:{h}:(iw-{w})*{focus_x:.3f}:(ih-{h})*{focus_y:.3f}{out}"
     )
+
+
+def _podcast_dim(turns: Optional[List[Any]], speaker: str) -> str:
+    """Условие «молчит speaker»: когда активен другой собеседник."""
+    parts: List[str] = []
+    for item in turns or []:
+        try:
+            start, end, who = float(item[0]), float(item[1]), str(item[2])
+        except (IndexError, TypeError, ValueError):
+            continue
+        if who == speaker or end - start <= 0.05:
+            continue
+        parts.append(f"between(t,{start:.3f},{end:.3f})")
+        if len(parts) >= PODCAST_MAX_TURNS:
+            break
+    return "+".join(parts)
+
+
+def _podcast_chain(w: int, h: int, ratio: float = 0.5, *,
+                   swap: bool = False,
+                   turns: Optional[List[Any]] = None,
+                   focus: bool = False,
+                   src: str = "[0:v]", out: str = "[base]") -> List[str]:
+    """Два собеседника из горизонтального кадра: верх и низ вертикали.
+
+    Кадр делится пополам по ширине, каждая половина заполняет свою часть
+    итогового 9:16. ``focus`` приглушает того, кто молчит, по репликам
+    диаризации; без реплик остаётся статичная склейка.
+    """
+    top_h = split_geometry(w, h, ratio)["top_h"]
+    bottom_h = h - top_h
+    top_src, bottom_src = ("[pright]", "[pleft]") if swap else ("[pleft]", "[pright]")
+    filters = [f"{src}split=2[pleft][pright]"]
+
+    def panel(label: str, x_expr: str, height: int, dim: str, name: str) -> None:
+        chain = (f"{label}crop=iw/2:ih:{x_expr}:0,"
+                 f"scale={w}:{height}:force_original_aspect_ratio=increase,"
+                 f"crop={w}:{height},setsar=1")
+        if dim:
+            chain += f",{PODCAST_DIM}:enable='{dim}'"
+        filters.append(f"{chain}[{name}]")
+
+    panel(top_src, "0", top_h, _podcast_dim(turns, "A") if focus else "", "ptop")
+    panel(bottom_src, "iw/2", bottom_h, _podcast_dim(turns, "B") if focus else "", "pbot")
+    filters.append(f"[ptop][pbot]vstack=inputs=2{out}")
+    return filters
 
 
 def _auto_chain(w: int, h: int, crop_path: Dict[str, Any], sharpen: bool = False,
@@ -596,6 +645,9 @@ def render_clip(source: Path, clip_start: float, clip_end: float, out_path: Path
                 promo_split_ratio: float = 0.7,
                 source_crop: Optional[Dict[str, int]] = None,
                 content_rect: Optional[Dict[str, int]] = None,
+                podcast_ratio: float = 0.5, podcast_swap: bool = False,
+                speaker_turns: Optional[List[Any]] = None,
+                speaker_focus: bool = False,
                 info: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     if is_cancelled is not None and is_cancelled():
         raise Cancelled()
@@ -603,6 +655,7 @@ def render_clip(source: Path, clip_start: float, clip_end: float, out_path: Path
     pitch = max(0.85, min(1.15, float(pitch or 1.0)))
     tilt = max(0.0, min(5.0, float(tilt or 0.0)))
     ratio = max(ADHD_SPLIT_BACKEND_MIN, min(ADHD_SPLIT_MAX, float(split_ratio or 0.5)))
+    podcast_ratio = max(0.3, min(0.7, float(podcast_ratio or 0.5)))
     is_adhd = layout == "adhd"
     top_fill = str(adhd_top_fill or "cover").strip().lower()
     if top_fill not in ADHD_FILLS:
@@ -646,7 +699,8 @@ def render_clip(source: Path, clip_start: float, clip_end: float, out_path: Path
     use_adhd = is_adhd and not promo_split_active
 
     w, h = ASPECTS.get(aspect, ASPECTS["9:16"])
-    if is_adhd or promo_split_active or (layout in STREAM_LAYOUTS and facecam):
+    if (is_adhd or promo_split_active or layout in PODCAST_LAYOUTS
+            or (layout in STREAM_LAYOUTS and facecam)):
         w, h = ASPECTS["9:16"]
 
     src_dur = max(0.4, clip_end - clip_start)
@@ -677,7 +731,7 @@ def render_clip(source: Path, clip_start: float, clip_end: float, out_path: Path
     else:
         seq_src = "[0:v]"
 
-    if source_crop and layout not in STREAM_LAYOUTS:
+    if source_crop and layout not in (*STREAM_LAYOUTS, *PODCAST_LAYOUTS):
         scw = max(2, int(source_crop.get("w") or 0) & ~1)
         sch = max(2, int(source_crop.get("h") or 0) & ~1)
         scx = max(0, int(source_crop.get("x") or 0))
@@ -950,6 +1004,10 @@ def render_clip(source: Path, clip_start: float, clip_end: float, out_path: Path
     elif layout in STREAM_LAYOUTS and facecam:
         vg.append(_stream_chain(w, h, crop_path, facecam, layout, platform,
                                 src=seq_src, out="[base]", content_rect=content_rect))
+    elif layout in PODCAST_LAYOUTS:
+        vg.extend(_podcast_chain(w, h, podcast_ratio, swap=podcast_swap,
+                                 turns=speaker_turns, focus=speaker_focus,
+                                 src=seq_src, out="[base]"))
     elif mode == "auto" and crop_path:
         sharpen = float(crop_path.get("crop_w", info["width"])) < w * 1.15
         vg.append(_auto_chain(w, h, crop_path, sharpen, src=seq_src, out="[base]"))

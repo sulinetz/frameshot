@@ -384,7 +384,7 @@ def _wrap(text: str, max_chars: int, max_lines: int = 2) -> List[str]:
 
 
 def _cues(words: List[Dict[str, Any]], max_chars: int = 32, max_words: int = 6,
-          max_gap: float = 0.55) -> List[List[Dict[str, Any]]]:
+          max_gap: float = 0.55, *, split_speakers: bool = False) -> List[List[Dict[str, Any]]]:
     cues: List[List[Dict[str, Any]]] = []
     cur: List[Dict[str, Any]] = []
     for w in words:
@@ -394,7 +394,9 @@ def _cues(words: List[Dict[str, Any]], max_chars: int = 32, max_words: int = 6,
         if cur:
             gap = float(w["start"]) - float(cur[-1]["end"])
             length = len(" ".join(x["word"] for x in cur)) + len(token) + 1
-            if gap > max_gap or length > max_chars or len(cur) >= max_words:
+            changed = (split_speakers
+                       and w.get("speaker") != cur[-1].get("speaker"))
+            if gap > max_gap or length > max_chars or len(cur) >= max_words or changed:
                 cues.append(cur)
                 cur = []
         cur.append(w)
@@ -577,7 +579,8 @@ def build_ass(words: List[Dict[str, Any]], clip_start: float, clip_end: float,
               speed: str = "calm", platform: str = "", bottom_reserve: int = 0,
               line_gap: int = 0, top_reserve: int = 0,
               blackouts: Optional[List[Tuple[float, float]]] = None,
-              play_w: int = PLAY_W, play_h: int = PLAY_H) -> str:
+              play_w: int = PLAY_W, play_h: int = PLAY_H,
+              speaker_labels: bool = False) -> str:
     """Собирает ASS-файл для фрагмента. Тайминги слов абсолютные (от начала видео)."""
     pw = max(320, int(play_w or PLAY_W))
     ph = max(320, int(play_h or PLAY_H))
@@ -625,7 +628,8 @@ def build_ass(words: List[Dict[str, Any]], clip_start: float, clip_end: float,
             continue
         if uppercase:
             token = token.upper()
-        local.append({"word": token, "start": s, "end": min(e, clip_len)})
+        local.append({"word": token, "start": s, "end": min(e, clip_len),
+                      "speaker": w.get("speaker")})
 
     # Whisper иногда даёт одинаковые/пересекающиеся тайминги слов — выравниваем,
     # иначе несколько реплик рисуются одновременно и текст накладывается.
@@ -670,7 +674,8 @@ def build_ass(words: List[Dict[str, Any]], clip_start: float, clip_end: float,
     # а плавно закрашивается цветом акцента и висит ещё немного после речи.
     cue_chars = max(12, min(int(chars * 2 - 2), int(preset["max_chars"])))
     cues = _cues(local, max_chars=cue_chars, max_words=int(preset["max_words"]),
-                 max_gap=float(preset["max_gap"]))
+                 max_gap=float(preset["max_gap"]),
+                 split_speakers=bool(speaker_labels))
 
     timed: List[Any] = []
     for index, cue in enumerate(cues):
@@ -728,6 +733,8 @@ def build_ass(words: List[Dict[str, Any]], clip_start: float, clip_end: float,
             rendered.append(" ".join(
                 f"{{\\k{karaoke[ti]}}}{tokens[ti]}" for ti in group
             ))
+        if speaker_labels and cue and cue[0].get("speaker"):
+            rendered[0] = f"{{\\k0}}{cue[0]['speaker']}: " + rendered[0]
         tags = (f"\\fad({int(fade_in)},{int(fade_out)}){fs_tag}"
                 f"\\fscx104\\fscy104\\t(0,170,\\fscx100\\fscy100)")
         events.extend(_line_events(

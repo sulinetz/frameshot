@@ -325,6 +325,37 @@ def remap_words(words: Sequence[Dict[str, Any]], segments: Sequence[Span],
     return out
 
 
+def remap_turns(turns: Sequence[Sequence[Any]], segments: Sequence[Span],
+                speed: float = 1.0) -> List[Tuple[float, float, str]]:
+    """Реплики говорящих на выходном таймлайне.
+
+    Куски склеек режут реплику на части; соседние части одного говорящего
+    сливаются обратно, чтобы подсветка не мигала на стыке.
+    """
+    speed = max(0.01, float(speed or 1.0))
+    out: List[Tuple[float, float, str]] = []
+    for turn in turns or []:
+        try:
+            start, end, speaker = float(turn[0]), float(turn[1]), str(turn[2])
+        except (IndexError, TypeError, ValueError):
+            continue
+        for a, b in segments:
+            lo = max(start, a)
+            hi = min(end, b)
+            if hi - lo <= 0.02:
+                continue
+            out.append((round(remap_time(lo, segments, speed), 3),
+                        round(remap_time(hi, segments, speed), 3), speaker))
+    out.sort()
+    merged: List[Tuple[float, float, str]] = []
+    for a, b, speaker in out:
+        if merged and merged[-1][2] == speaker and a <= merged[-1][1] + 0.01:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], b), speaker)
+        else:
+            merged.append((a, b, speaker))
+    return merged
+
+
 def scale_words(words: Sequence[Dict[str, Any]], clip_start: float,
                 speed: float = 1.0) -> List[Dict[str, Any]]:
     """Только ускорение: слова остаются на месте, время сжимается."""

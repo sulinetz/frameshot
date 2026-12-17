@@ -252,6 +252,10 @@ class ClipEdit(BaseModel):
     jump_cuts: Optional[bool] = None
     filler_cuts: Optional[bool] = None
     scene_cuts: Optional[bool] = None
+    podcast_ratio: Optional[float] = None
+    podcast_swap: Optional[bool] = None
+    speaker_focus: Optional[bool] = None
+    speaker_labels: Optional[bool] = None
     cut_zoom: Optional[bool] = None
     bg_video: Optional[str] = None
     split_ratio: Optional[float] = None

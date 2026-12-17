@@ -12,7 +12,8 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 from . import (ads, analyze, app_settings, composition, db, downloader, platforms,
-               reframe, render, semantic, subtitles, timeline, transcribe, utils)
+               reframe, render, semantic, speakers, subtitles, timeline, transcribe,
+               utils)
 from .errors import Cancelled
 from .config import PROJECTS_DIR, get_env
 
@@ -53,6 +54,10 @@ DEFAULT_OPTIONS: Dict[str, Any] = {
     "jump_cuts": False,
     "filler_cuts": False,
     "scene_cuts": False,
+    "podcast_ratio": 0.5,
+    "podcast_swap": False,
+    "speaker_focus": False,
+    "speaker_labels": False,
     "cut_zoom": False,
     "bg_video": "random",
     "split_ratio": 0.5,
@@ -123,7 +128,8 @@ CLIP_SETTING_KEYS = (
     "sub_size", "sub_font", "sub_position", "sub_offset", "sub_speed", "line_gap",
     "platform", "layout", "look", "vignette", "grain", "zoom", "bitrate",
     "music_volume", "hflip", "tilt", "speed", "pitch", "jump_cuts",
-    "filler_cuts", "scene_cuts", "cut_zoom",
+    "filler_cuts", "scene_cuts", "podcast_ratio", "podcast_swap",
+    "speaker_focus", "speaker_labels", "cut_zoom",
     "bg_video", "split_ratio", "segments", "export_subs",
     "adhd_bg", "adhd_top_fill", "adhd_bottom_fill",
     "adhd_top_scale", "adhd_top_offset_x", "adhd_top_offset_y",
@@ -174,9 +180,9 @@ def normalize_options(raw: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     if not subtitles.font_exists(opts.get("sub_font") or ""):
         opts["sub_font"] = "montserrat"
     if opts.get("sub_position") not in subtitles.POSITIONS:
-        opts["sub_position"] = "middle" if opts.get("layout") == "adhd" else "bottom"
-    if (opts.get("layout") == "adhd" and (raw or {}).get("sub_position") is None
-            and (raw or {}).get("layout") == "adhd"):
+        opts["sub_position"] = "middle" if opts.get("layout") in ("adhd", "podcast") else "bottom"
+    if (opts.get("layout") in ("adhd", "podcast") and (raw or {}).get("sub_position") is None
+            and (raw or {}).get("layout") in ("adhd", "podcast")):
         opts["sub_position"] = "middle"
 
     bg = str(opts.get("bg_video") or "random").strip()
@@ -1610,6 +1616,49 @@ def scene_times_for_clip(clip: Dict[str, Any]) -> Optional[List[float]]:
         return None
 
 
+_SPEAKERS_LOCK = threading.Lock()
+
+
+def speaker_turns_for_span(source: Path, workdir: Path, start: float, end: float,
+                           *, tracks: tuple = (0, 1),
+                           refresh: bool = False) -> List[Any]:
+    """Реплики двух собеседников по двум аудиодорожкам, с кешем на диске.
+
+    Диаризация — это декодирование звука, поэтому результат сохраняется рядом
+    с проектом: перерендер клипа не должен снова гонять ffmpeg по минутам.
+    """
+    key = (f"{Path(source).name}:{float(start):.3f}-{float(end):.3f}:"
+           f"{int(tracks[0])}-{int(tracks[1])}")
+    path = workdir / "speakers.json"
+
+    def _load() -> Dict[str, Any]:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    with _SPEAKERS_LOCK:
+        data = _load()
+        cached = data.get(key)
+        if not refresh and isinstance(cached, list):
+            return [(float(item[0]), float(item[1]), str(item[2]))
+                    for item in cached if isinstance(item, list) and len(item) >= 3]
+
+    found = speakers.speaker_turns(
+        Path(source), float(start), float(end),
+        tracks=(int(tracks[0]), int(tracks[1])))
+    with _SPEAKERS_LOCK:
+        data = _load()
+        data[key] = [[round(float(a), 3), round(float(b), 3), str(who)]
+                     for a, b, who in found]
+        try:
+            path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        except OSError:
+            pass
+    return found
+
+
 def _render_one(source: Path, workdir: Path, clip: Dict[str, Any],
                 settings: Dict[str, Any], on_progress: Optional[Callable[[float], None]] = None,
                 is_cancelled: Optional[Callable[[], bool]] = None,
@@ -1621,7 +1670,7 @@ def _render_one(source: Path, workdir: Path, clip: Dict[str, Any],
     ass_dir.mkdir(parents=True, exist_ok=True)
 
     layout = settings.get("layout") or ""
-    if layout not in ("", *render.STREAM_LAYOUTS, "adhd"):
+    if layout not in ("", *render.STREAM_LAYOUTS, *render.PODCAST_LAYOUTS, "adhd"):
         layout = ""
 
     speed = float(settings.get("speed", 1.0) or 1.0)
@@ -1642,6 +1691,29 @@ def _render_one(source: Path, workdir: Path, clip: Dict[str, Any],
     ass_base = float(tl["base"])
     ass_len = float(tl["length"])
     out_duration = ass_len
+
+    speaker_spans: Optional[List[Any]] = None
+    want_turns = layout in render.PODCAST_LAYOUTS and (
+        settings.get("speaker_focus") or settings.get("speaker_labels"))
+    if want_turns:
+        try:
+            raw_turns = speaker_turns_for_span(
+                source, workdir, float(clip["start"]), float(clip["end"]))
+            shift = float(clip["start"])
+            relative = [(a - shift, b - shift, who) for a, b, who in raw_turns]
+            base_segments = segs or [(0.0, float(clip["end"]) - shift)]
+            # Подсветка стоит до setpts=PTS/speed, поэтому скорость не делим.
+            speaker_spans = timeline.remap_turns(relative, base_segments, 1.0)
+            if settings.get("speaker_labels") and speaker_spans:
+                # Реплики считаются от начала клипа; слова без склеек и скорости
+                # остаются в абсолютных таймингах исходника.
+                label_turns = speaker_spans
+                if not segs and abs(ass_base) > 1e-6:
+                    label_turns = [(a + ass_base, b + ass_base, who)
+                                   for a, b, who in speaker_spans]
+                words = speakers.label_words(words, label_turns)
+        except Exception:  # noqa: BLE001 - без реплик подсветки просто нет
+            speaker_spans = None
 
     ad_events: List[Dict[str, Any]] = []
     ad_files: Dict[str, Path] = {}
@@ -1695,7 +1767,8 @@ def _render_one(source: Path, workdir: Path, clip: Dict[str, Any],
     sub_position = settings.get("sub_position", "bottom")
     out_aspect = (
         "9:16"
-        if (promo_split_active or layout in ("adhd", *render.STREAM_LAYOUTS))
+        if (promo_split_active or layout in ("adhd", *render.STREAM_LAYOUTS,
+                                             *render.PODCAST_LAYOUTS))
         else str(settings.get("aspect", "9:16"))
     )
     play_w, play_h = render.ASPECTS.get(out_aspect, render.ASPECTS["9:16"])
@@ -1721,6 +1794,7 @@ def _render_one(source: Path, workdir: Path, clip: Dict[str, Any],
             blackouts=[(float(item["final_start"]),
                         float(item["final_start"]) + float(item["duration"]))
                        for item in inserts],
+            speaker_labels=bool(settings.get("speaker_labels")),
             play_w=play_w,
             play_h=play_h,
         )
@@ -1758,7 +1832,7 @@ def _render_one(source: Path, workdir: Path, clip: Dict[str, Any],
         if src_w >= 16 and src_h >= 16 else None
     )
     source_crop: Optional[Dict[str, int]] = None
-    if layout not in render.STREAM_LAYOUTS:
+    if layout not in (*render.STREAM_LAYOUTS, *render.PODCAST_LAYOUTS):
         if content_rect_px:
             source_crop = content_rect_px
         elif bool(settings.get("auto_trim_bars")):
@@ -1798,7 +1872,8 @@ def _render_one(source: Path, workdir: Path, clip: Dict[str, Any],
         else:
             layout = ""
 
-    if (mode == "auto" or layout) and not (layout in render.STREAM_LAYOUTS and content_rect_px):
+    if ((mode == "auto" or layout) and layout not in render.PODCAST_LAYOUTS
+            and not (layout in render.STREAM_LAYOUTS and content_rect_px)):
         try:
             crop_path = reframe.build_crop_path(
                 source, clip["start"], clip["end"], aspect=crop_aspect,
@@ -1909,6 +1984,10 @@ def _render_one(source: Path, workdir: Path, clip: Dict[str, Any],
         promo_windows=promo_windows,
         promo_audio_vol=float(settings.get("promo_audio_vol", 0) or 0) / 100.0,
         promo_split_ratio=promo_split_ratio,
+        podcast_ratio=float(settings.get("podcast_ratio", 0.5) or 0.5),
+        podcast_swap=bool(settings.get("podcast_swap")),
+        speaker_turns=speaker_spans,
+        speaker_focus=bool(settings.get("speaker_focus")),
         source_crop=source_crop,
         content_rect=content_rect_px if layout in render.STREAM_LAYOUTS else None,
         info=source_info,

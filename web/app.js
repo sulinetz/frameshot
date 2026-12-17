@@ -573,6 +573,10 @@ const state = {
     jumpCuts: false,
     fillerCuts: false,
     sceneCuts: false,
+    podcastRatio: 0.5,
+    podcastSwap: false,
+    speakerFocus: false,
+    speakerLabels: false,
     cutZoom: false,
     bgVideo: "random",
     splitRatio: 0.5,
@@ -908,11 +912,29 @@ function heroHTML() {
           <button data-val="band" class="${o.layout === "band" ? "active" : ""}">Лицо снизу</button>
           <button data-val="band_top" class="${o.layout === "band_top" ? "active" : ""}">Лицо сверху</button>
           <button data-val="adhd" class="${o.layout === "adhd" ? "active" : ""}">Сплит-скрин</button>
+          <button data-val="podcast" class="${o.layout === "podcast" ? "active" : ""}">Подкаст</button>
         </div>
         <label class="toggle" style="margin-top:8px" title="Автоматически срезает чёрные полосы по краям фильмов и аниме">
           <input type="checkbox" id="autoTrimBarsToggle" ${o.autoTrimBars ? "checked" : ""}/>
           <span class="track"></span><span>Убирать чёрные полосы</span>
         </label>
+      </div>
+      <div class="opt wide ${o.layout === "podcast" ? "" : "hidden"}" id="podcastBlock">
+        <span class="opt-head">${optIcon("frame", "ico-cyan")}<span class="opt-label">Подкаст</span></span>
+        <div class="substyle">
+          <label class="mini-field grow"><span>Верхний собеседник <b id="podcastRatioVal">${Math.round(o.podcastRatio * 100)}</b>%</span>
+            <input type="range" id="podcastRatio" min="30" max="70" step="1" value="${Math.round(o.podcastRatio * 100)}" />
+          </label>
+          <label class="toggle" title="Меняет местами левую и правую половины исходного кадра">
+            <input type="checkbox" id="podcastSwapToggle" ${o.podcastSwap ? "checked" : ""}/><span class="track"></span><span>Поменять местами</span>
+          </label>
+          <label class="toggle" title="Затемняет собеседника, который молчит. Нужны две аудиодорожки в исходнике">
+            <input type="checkbox" id="speakerFocusToggle" ${o.speakerFocus ? "checked" : ""}/><span class="track"></span><span>Приглушать молчащего</span>
+          </label>
+          <label class="toggle" title="Добавляет «A:» и «B:» к субтитрам и разрывает реплику при смене голоса">
+            <input type="checkbox" id="speakerLabelsToggle" ${o.speakerLabels ? "checked" : ""}/><span class="track"></span><span>Подписи A/B</span>
+          </label>
+        </div>
       </div>
       <div class="opt wide adhd-block ${o.layout === "adhd" ? "" : "hidden"}" id="adhdBlock">
         <span class="opt-head">${optIcon("frame", "ico-cyan")}<span class="opt-label">СДВГ-композиция</span></span>
@@ -1103,6 +1125,8 @@ function heroHTML() {
 function updateAdhdVisibility() {
   const block = $("#adhdBlock");
   if (block) block.classList.toggle("hidden", state.opts.layout !== "adhd");
+  const podcast = $("#podcastBlock");
+  if (podcast) podcast.classList.toggle("hidden", state.opts.layout !== "podcast");
 }
 
 async function loadAdhdBgs() {
@@ -1259,6 +1283,24 @@ function bindHero() {
   const sceneCutsToggle = $("#sceneCutsToggle");
   if (sceneCutsToggle) sceneCutsToggle.addEventListener("change", () => {
     state.opts.sceneCuts = sceneCutsToggle.checked;
+  });
+  const podcastRatio = $("#podcastRatio");
+  if (podcastRatio) podcastRatio.addEventListener("input", () => {
+    state.opts.podcastRatio = Number(podcastRatio.value) / 100;
+    const label = $("#podcastRatioVal");
+    if (label) label.textContent = podcastRatio.value;
+  });
+  const podcastSwapToggle = $("#podcastSwapToggle");
+  if (podcastSwapToggle) podcastSwapToggle.addEventListener("change", () => {
+    state.opts.podcastSwap = podcastSwapToggle.checked;
+  });
+  const speakerFocusToggle = $("#speakerFocusToggle");
+  if (speakerFocusToggle) speakerFocusToggle.addEventListener("change", () => {
+    state.opts.speakerFocus = speakerFocusToggle.checked;
+  });
+  const speakerLabelsToggle = $("#speakerLabelsToggle");
+  if (speakerLabelsToggle) speakerLabelsToggle.addEventListener("change", () => {
+    state.opts.speakerLabels = speakerLabelsToggle.checked;
   });
   const cutZoomToggle = $("#cutZoomToggle");
   if (cutZoomToggle) cutZoomToggle.addEventListener("change", () => {
@@ -1577,6 +1619,10 @@ function heroOptions() {
     jump_cuts: state.opts.jumpCuts,
     filler_cuts: state.opts.fillerCuts,
     scene_cuts: state.opts.sceneCuts,
+    podcast_ratio: state.opts.podcastRatio,
+    podcast_swap: state.opts.podcastSwap,
+    speaker_focus: state.opts.speakerFocus,
+    speaker_labels: state.opts.speakerLabels,
     cut_zoom: state.opts.cutZoom,
     bg_video: state.opts.bgVideo,
     split_ratio: state.opts.splitRatio,
@@ -3914,6 +3960,7 @@ function openEditor(clipId) {
   const fontOffset = Number(s.sub_offset || 0);
   const subSpeed = s.sub_speed || "calm";
   let editorSplit = Number(s.split_ratio || 0.5);
+  let editorPodcastRatio = Number(s.podcast_ratio || 0.5);
   let editorAdhdBg = String(s.adhd_bg || "");
   let adAssets = [];
   let adSelected = "";
@@ -3997,6 +4044,7 @@ function openEditor(clipId) {
                     <option value="band" ${s.layout === "band" ? "selected" : ""}>Лицо крупно снизу</option>
                     <option value="band_top" ${s.layout === "band_top" ? "selected" : ""}>Лицо крупно сверху</option>
                     <option value="adhd" ${s.layout === "adhd" ? "selected" : ""}>Сплит-скрин (СДВГ)</option>
+                    <option value="podcast" ${s.layout === "podcast" ? "selected" : ""}>Подкаст (два собеседника)</option>
                   </select>
                 </div>
               </div>
@@ -4036,6 +4084,22 @@ function openEditor(clipId) {
                 </div>
                 <div class="field"><label>Низ: звук <b id="edBottomVolumeVal">${Math.round(Number(s.adhd_bottom_volume || 0))}</b>%</label>
                   <input type="range" id="edBottomVolume" data-schema="adhd_bottom_volume" min="0" max="50" step="1" value="${Math.round(Number(s.adhd_bottom_volume || 0))}" />
+                </div>
+              </div>
+              <div class="row2 ed-podcast ${s.layout === "podcast" ? "" : "hidden"}" id="edPodcast">
+                <div class="field">
+                  <label>Верхний собеседник <b id="edPodcastRatioVal">${Math.round(editorPodcastRatio * 100)}</b>%</label>
+                  <input type="range" id="edPodcastRatio" data-schema="podcast_ratio" data-schema-scale="100" min="30" max="70" step="1" value="${Math.round(editorPodcastRatio * 100)}" />
+                  <span class="opt-hint">Делит исходный горизонтальный кадр на две половины друг над другом.</span>
+                </div>
+                <div class="field">
+                  <label>Диаризация</label>
+                  <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+                    <label class="toggle"><input type="checkbox" id="edPodcastSwap" ${s.podcast_swap ? "checked" : ""}/><span class="track"></span><span>Поменять местами</span></label>
+                    <label class="toggle"><input type="checkbox" id="edSpeakerFocus" ${s.speaker_focus ? "checked" : ""}/><span class="track"></span><span>Приглушать молчащего</span></label>
+                    <label class="toggle"><input type="checkbox" id="edSpeakerLabels" ${s.speaker_labels ? "checked" : ""}/><span class="track"></span><span>Подписи A/B</span></label>
+                  </div>
+                  <span class="opt-hint">Нужны две аудиодорожки в исходнике: громкость каждой дорожки показывает, кто говорит.</span>
                 </div>
               </div>
               <div class="row2">
