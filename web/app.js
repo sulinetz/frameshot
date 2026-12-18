@@ -4342,6 +4342,14 @@ function openEditor(clipId) {
                 <div class="field">
                   <label>Монтаж и ритм</label>
                   <label class="toggle"><input type="checkbox" id="edJumpCuts" ${s.jump_cuts ? "checked" : ""}/><span class="track"></span><span>Вырезать паузы</span></label>
+                  <label class="toggle"><input type="checkbox" id="edCensorEnabled" ${s.censor_enabled ? "checked" : ""}/><span class="track"></span><span>Запикивать мат и стоп-слова</span></label>
+                  <div class="row2 ${s.censor_enabled ? "" : "hidden"}" id="edCensorBox">
+                    <div class="field"><label>Режим цензуры</label><select id="edCensorMode">
+                      <option value="beep" ${s.censor_mode !== "mute" ? "selected" : ""}>Бип 1000 Гц</option>
+                      <option value="mute" ${s.censor_mode === "mute" ? "selected" : ""}>Тишина</option>
+                    </select></div>
+                    <div class="field"><label>Свои стоп-слова</label><input type="text" id="edCensorWords" value="${esc(s.censor_words || "")}" placeholder="через запятую" /></div>
+                  </div>
                   <label class="toggle"><input type="checkbox" id="edFillerCuts" ${s.filler_cuts ? "checked" : ""}/><span class="track"></span><span>Вырезать паразитов</span></label>
                   <label class="toggle"><input type="checkbox" id="edSceneCuts" ${s.scene_cuts ? "checked" : ""}/><span class="track"></span><span>Склейки по сценам</span></label>
                 </div>
@@ -4729,6 +4737,11 @@ function openEditor(clipId) {
     updatePromoOverlayPreview(geom);
   };
 
+  const edCensorEl = $("#edCensorEnabled");
+  if (edCensorEl) edCensorEl.addEventListener("change", () => {
+    const box = $("#edCensorBox");
+    if (box) box.classList.toggle("hidden", !edCensorEl.checked);
+  });
   const edModeEl = $("#edMode");
   const syncCropSmoothField = () => {
     const f = $("#edCropSmoothField");
@@ -5272,6 +5285,9 @@ function openEditor(clipId) {
       sub_speed: ($("#edSpeed .active") || {}).dataset?.val || "calm",
       hflip: $("#edHflip").checked,
       jump_cuts: $("#edJumpCuts").checked,
+      censor_enabled: $("#edCensorEnabled") ? $("#edCensorEnabled").checked : false,
+      censor_mode: $("#edCensorMode") ? $("#edCensorMode").value : "beep",
+      censor_words: $("#edCensorWords") ? $("#edCensorWords").value : "", 
       filler_cuts: $("#edFillerCuts").checked,
       scene_cuts: $("#edSceneCuts").checked,
       cut_zoom: $("#edCutZoom").checked,

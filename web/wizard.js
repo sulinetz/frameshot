@@ -48,6 +48,7 @@
     look: "none", vignette: false, grain: false, zoom: 100, bitrate: 0,
     music_volume: 8, hflip: false, tilt: 0, speed: 1, pitch: 1,
     jump_cuts: false, cut_zoom: false,
+    censor_enabled: false, censor_mode: "beep", censor_words: "",
     count: 0, min_dur: 15, max_dur: 60, target_dur: 32,
     select: "smart", export_order: "chrono",
     auto_trim_bars: false, facecam_rect: "", content_rect: "",
@@ -587,6 +588,14 @@
             <label class="toggle"><input type="checkbox" id="wzHflip" ${wizard.opts.hflip ? "checked" : ""}/><span class="track"></span><span>Зеркало</span></label>
             <label class="toggle"><input type="checkbox" id="wzCuts" ${wizard.opts.jump_cuts ? "checked" : ""}/><span class="track"></span><span>Склейки пауз</span></label>
             <label class="toggle"><input type="checkbox" id="wzCutZoom" ${wizard.opts.cut_zoom ? "checked" : ""}/><span class="track"></span><span>Зум на склейках</span></label>
+            <label class="toggle"><input type="checkbox" id="wzCensorEnabled" ${wizard.opts.censor_enabled ? "checked" : ""}/><span class="track"></span><span>Запикивать мат и стоп-слова</span></label>
+            <div class="row2 ${wizard.opts.censor_enabled ? "" : "hidden"}" id="wzCensorBox">
+              <label class="mini-field"><span>Цензура</span><select id="wzCensorMode">
+                <option value="beep" ${wizard.opts.censor_mode !== "mute" ? "selected" : ""}>Бип 1000 Гц</option>
+                <option value="mute" ${wizard.opts.censor_mode === "mute" ? "selected" : ""}>Тишина</option>
+              </select></label>
+              <label class="mini-field"><span>Свои слова</span><input type="text" id="wzCensorWords" value="${esc(wizard.opts.censor_words || "")}" placeholder="смерть, кровь…" /></label>
+            </div>
             <label class="mini-field"><span>Наклон <b id="wzTiltVal">${wizard.opts.tilt}</b>°</span><input type="range" id="wzTilt" min="0" max="3" step="0.5" value="${wizard.opts.tilt}"/></label>
             <label class="mini-field"><span>Скорость <b id="wzSpeedVal">${Number(wizard.opts.speed).toFixed(2)}</b>×</span><input type="range" id="wzSpeed" min="1" max="1.1" step="0.01" value="${wizard.opts.speed}"/></label>
             <label class="mini-field"><span>Питч <b id="wzPitchVal">${Number(wizard.opts.pitch).toFixed(2)}</b>×</span><input type="range" id="wzPitch" min="0.95" max="1.05" step="0.01" value="${wizard.opts.pitch}"/></label>
@@ -715,6 +724,16 @@
     $("#wzHflip").addEventListener("change", (e) => { wizard.opts.hflip = e.target.checked; applyFrameStyle(); });
     $("#wzCuts").addEventListener("change", (e) => { wizard.opts.jump_cuts = e.target.checked; });
     $("#wzCutZoom").addEventListener("change", (e) => { wizard.opts.cut_zoom = e.target.checked; });
+    const wzCensor = $("#wzCensorEnabled");
+    if (wzCensor) wzCensor.addEventListener("change", (e) => {
+      wizard.opts.censor_enabled = e.target.checked;
+      const box = $("#wzCensorBox");
+      if (box) box.classList.toggle("hidden", !e.target.checked);
+    });
+    const wzCensorMode = $("#wzCensorMode");
+    if (wzCensorMode) wzCensorMode.addEventListener("change", (e) => { wizard.opts.censor_mode = e.target.value; });
+    const wzCensorWords = $("#wzCensorWords");
+    if (wzCensorWords) wzCensorWords.addEventListener("input", (e) => { wizard.opts.censor_words = e.target.value; });
     $("#wzTilt").addEventListener("input", (e) => { wizard.opts.tilt = Number(e.target.value); $("#wzTiltVal").textContent = e.target.value; applyFrameStyle(); });
     $("#wzSpeed").addEventListener("input", (e) => { wizard.opts.speed = Number(e.target.value); $("#wzSpeedVal").textContent = Number(e.target.value).toFixed(2); });
     $("#wzPitch").addEventListener("input", (e) => { wizard.opts.pitch = Number(e.target.value); $("#wzPitchVal").textContent = Number(e.target.value).toFixed(2); });

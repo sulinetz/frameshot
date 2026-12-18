@@ -110,6 +110,9 @@ DEFAULT_OPTIONS: Dict[str, Any] = {
     "auto_trim_bars": False,
     "facecam_rect": "",
     "content_rect": "",
+    "censor_enabled": False,
+    "censor_mode": "beep",
+    "censor_words": "",
     "live_count": 3,
     "live_max_clips": 0,
     "live_window_min": 0,
@@ -142,6 +145,7 @@ CLIP_SETTING_KEYS = (
     "promo_period_sec", "promo_audio_vol", "promo_split_ratio",
     "audio_track", "external_audio", "external_audio_track", "audio_offset",
     "auto_trim_bars", "facecam_rect", "content_rect",
+    "censor_enabled", "censor_mode", "censor_words",
 )
 
 # Разбор да/нет живёт в composition: один код для проекта, редактора и API.
@@ -1764,6 +1768,15 @@ def _render_one(source: Path, workdir: Path, clip: Dict[str, Any],
         if promo_split_active else 0
     )
 
+    censor_spans: List[Any] = []
+    if settings.get("censor_enabled") and words:
+        from . import censor
+        words, censor_spans = censor.apply_censor(
+            words,
+            custom_words=str(settings.get("censor_words") or ""),
+            clip_start=ass_base,
+        )
+
     sub_position = settings.get("sub_position", "bottom")
     out_aspect = (
         "9:16"
@@ -1990,6 +2003,8 @@ def _render_one(source: Path, workdir: Path, clip: Dict[str, Any],
         speaker_focus=bool(settings.get("speaker_focus")),
         source_crop=source_crop,
         content_rect=content_rect_px if layout in render.STREAM_LAYOUTS else None,
+        censor_spans=censor_spans or None,
+        censor_mode=str(settings.get("censor_mode") or "beep"),
         info=source_info,
     )
     settings = {**settings, "render_encoder": result.get("encoder", "libx264")}

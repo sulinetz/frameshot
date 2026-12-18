@@ -256,6 +256,9 @@ class ClipEdit(BaseModel):
     podcast_swap: Optional[bool] = None
     speaker_focus: Optional[bool] = None
     speaker_labels: Optional[bool] = None
+    censor_enabled: Optional[bool] = None
+    censor_mode: Optional[str] = None
+    censor_words: Optional[str] = None
     cut_zoom: Optional[bool] = None
     bg_video: Optional[str] = None
     split_ratio: Optional[float] = None

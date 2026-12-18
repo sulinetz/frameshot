@@ -648,6 +648,8 @@ def render_clip(source: Path, clip_start: float, clip_end: float, out_path: Path
                 podcast_ratio: float = 0.5, podcast_swap: bool = False,
                 speaker_turns: Optional[List[Any]] = None,
                 speaker_focus: bool = False,
+                censor_spans: Optional[List[Tuple[float, float]]] = None,
+                censor_mode: str = "beep",
                 info: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     if is_cancelled is not None and is_cancelled():
         raise Cancelled()
@@ -1337,6 +1339,26 @@ def render_clip(source: Path, clip_start: float, clip_end: float, out_path: Path
         audio.append("[seq_a]" + ",".join(afilters) + "[a0]")
 
         base_audio = "[a0]"
+        if censor_spans:
+            from . import censor as _censor
+
+            c_expr = _censor.censor_enable_expr(censor_spans)
+            if c_expr:
+                audio.append(f"{base_audio}volume=0:enable='{c_expr}'[a0m]")
+                if str(censor_mode or "beep").lower() == "beep":
+                    audio.append(
+                        f"sine=frequency=1000:sample_rate=44100:duration={max(0.2, duration):.3f},"
+                        f"aformat=channel_layouts=stereo,"
+                        f"volume=0.22:enable='{c_expr}',volume=0:enable='not({c_expr})'[beep]"
+                    )
+                    audio.append(
+                        "[a0m][beep]"
+                        + _amix_filter(bool(ffmpeg_capabilities().get("amix_normalize", True)))
+                        + "[a0c]"
+                    )
+                    base_audio = "[a0c]"
+                else:
+                    base_audio = "[a0m]"
         if bg_audio_ok and bg_idx is not None:
             bottom_chain = (f"[{bg_idx}:a]volume={bottom_level:.3f}"
                             + ("," + ",".join(_atempo_chain(bottom_speed))
